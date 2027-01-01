@@ -19,7 +19,7 @@ from hl_walker.search import CMAES
 from .envs import SPLITS
 from .evaluate import evaluate, record, stats
 from .policies import CONFIG_DIR, POLICIES, load_config
-from .sim import DT, BatchSim, simulate, start_states
+from .sim import DT, BatchSim, random_worlds, simulate, start_states
 
 
 def disturb(rng, states, kick, noise, horizon, every=150):
@@ -46,7 +46,7 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0):
     cls = POLICIES[name.split("@")[0]]
     keys = list(cls.SPACE)
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
@@ -64,7 +64,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         policy = cls([c for c in cands for _ in pick])
         start, kicks = disturb(rng, dev[pick], kick, noise, horizon) if kick or noise else (dev[pick], {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
-                                      {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed))
+                                      {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
+                                      random_worlds(rng, seeds_per, world, physics) * pop if world else None)
         score += shaped(steps, dist, forward, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
         es.tell(xs, vals)
@@ -85,7 +86,9 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     exact = BatchSim(threads, "rk4")
     start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000) if kick or noise else (dev, {})
     score, steps, dist = simulate(cls([c for c in final for _ in dev]), np.tile(start, (len(final), 1)), exact, 1000,
-                                  {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()})
+                                  {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()},
+                                  worlds=random_worlds(np.random.default_rng(99), len(dev), world, "rk4") * len(final)
+                                  if world else None)
     print("finalists: falls", (steps < 1000).reshape(len(final), -1).sum(1), "speed",
           (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
     score += shaped(steps, dist, forward, speed)
@@ -109,6 +112,7 @@ def main():
     ap.add_argument("--kick", type=float, default=0.0, help="random shoves of up to this many m/s")
     ap.add_argument("--noise", type=float, default=0.0, help="extra reset noise")
     ap.add_argument("--assist", type=float, default=0.0, help="initial strength of the virtual harness")
+    ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
@@ -117,7 +121,7 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world)
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
     a.policy = a.save or a.policy
     path = CONFIG_DIR / f"{a.policy}.json"

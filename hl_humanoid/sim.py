@@ -7,6 +7,7 @@ the contact cost is approximated, so hl_humanoid.envs re-scores everything in Gy
 
 from __future__ import annotations
 
+import copy
 from functools import lru_cache
 
 import gymnasium as gym
@@ -40,6 +41,26 @@ def build_model(integrator: str = "rk4") -> mujoco.MjModel:
     return model
 
 
+def vary(model: mujoco.MjModel, friction=1.0, torso_mass=1.0, gear=1.0, slope=0.0) -> mujoco.MjModel:
+    """Change the world in place. Slope in degrees, + = uphill (tilted gravity = tilted ground)."""
+    model.geom_friction[:, 0] *= friction
+    model.body_mass[1] *= torso_mass
+    model.body_inertia[1] *= torso_mass
+    model.actuator_gear[:, 0] *= gear
+    a = np.radians(slope)
+    model.opt.gravity[:] = 9.81 * np.array([-np.sin(a), 0, -np.cos(a)])
+    return model
+
+
+def random_worlds(rng, count: int, size: float, integrator: str) -> list[mujoco.MjModel]:
+    """The unmodified model first, then random ones; size=1 spans about the stress-test range."""
+    out = [build_model(integrator)]
+    for u in rng.uniform(-size, size, (count - 1, 4)):
+        out.append(vary(copy.copy(out[0]), friction=1.5 ** u[0], torso_mass=1 + 0.15 * u[1],
+                        gear=1 + 0.1 * u[2], slope=2 * u[3]))
+    return out
+
+
 def start_states(seeds) -> np.ndarray:
     """The exact [time, qpos, qvel] that Gymnasium's reset(seed) produces."""
     env = gym.make("Humanoid-v5")
@@ -60,7 +81,8 @@ class BatchSim:
         self.pool = mjr.Rollout(nthread=nthread)
         self.env_steps = 0  # every simulated env step is counted
 
-    def step(self, state: np.ndarray, action: np.ndarray, force: np.ndarray | None = None):
+    def step(self, state: np.ndarray, action: np.ndarray, force: np.ndarray | None = None,
+             models: list | None = None):
         """One env step for every row. Returns (state, touch[R, L], com).
 
         force (n, 6) acts on the root: world-frame force, body-frame torque."""
@@ -69,7 +91,7 @@ class BatchSim:
             action = np.concatenate([action, force, np.zeros((n, NV - 6))], 1)
             spec |= mujoco.mjtState.mjSTATE_QFRC_APPLIED.value
         control = np.broadcast_to(action[:, None], (n, FRAME_SKIP, action.shape[1]))
-        s, sensor = self.pool.rollout(self.model, self.datas, np.ascontiguousarray(state),
+        s, sensor = self.pool.rollout(models or self.model, self.datas, np.ascontiguousarray(state),
                                       control_spec=spec,
                                       control=np.ascontiguousarray(control), nstep=FRAME_SKIP)
         self.env_steps += n
@@ -121,9 +143,10 @@ def harness(state: np.ndarray, gain: float, speed: float) -> np.ndarray:
 
 
 def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
-             assist: tuple[float, float] = (0.0, 0.0)):
+             assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
+    worlds optionally gives every row its own model.
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
     n = len(states)
     score, steps, dist = np.zeros(n), np.zeros(n, int), np.zeros(n)
@@ -134,7 +157,8 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if kicks and t in kicks:
             push(state, kicks[t][idx])
         action = policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch)
-        state, touch, com1 = sim.step(state, action, harness(state, *assist) if assist[0] else None)
+        state, touch, com1 = sim.step(state, action, harness(state, *assist) if assist[0] else None,
+                                     [worlds[i] for i in idx] if worlds else None)
         score[idx] += reward(com, com1, action, touch)
         steps[idx], dist[idx], com = t, state[:, 1], com1
         alive = healthy(state)
