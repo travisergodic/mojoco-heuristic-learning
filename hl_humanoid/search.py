@@ -89,6 +89,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     print(f"difficulty reached {hard:.2f}", flush=True)
     final = [decode(es.mean)] + [c for _, c in recent]
     exact = BatchSim(threads, "rk4")
+    if kick or world:
+        dev = np.tile(dev, (3, 1))  # three different disturbances per dev seed
     start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000) if kick or noise else (dev, {})
     score, steps, dist = simulate(cls([c for c in final for _ in dev]), np.tile(start, (len(final), 1)), exact, 1000,
                                   {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()},

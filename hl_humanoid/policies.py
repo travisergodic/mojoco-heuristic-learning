@@ -200,6 +200,8 @@ POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride)}
 
 def load_config(name: str) -> dict:
     path = CONFIG_DIR / f"{name.replace(':', '_')}.json"
+    if not path.exists() and "@" in name:
+        raise FileNotFoundError(f"no config {path.name}; refusing to fall back to default parameters")
     return json.loads(path.read_text()) if path.exists() else {}
 
 

@@ -93,3 +93,8 @@ def test_configs_are_within_bounds():
 def test_splits_are_disjoint():
     seen = [s for r in SPLITS.values() for s in r]
     assert len(seen) == len(set(seen))
+
+
+def test_missing_variant_is_an_error_not_the_defaults():
+    with pytest.raises(FileNotFoundError):
+        make_policy("stride@does_not_exist")

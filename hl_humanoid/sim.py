@@ -53,10 +53,10 @@ def vary(model: mujoco.MjModel, friction=1.0, torso_mass=1.0, gear=1.0, slope=0.
 
 
 def random_worlds(rng, count: int, size: float, integrator: str) -> list[mujoco.MjModel]:
-    """The unmodified model first, then random ones; size=1 spans about the stress-test range."""
+    """The unmodified model first, then random ones; size=1 covers the stress-test range with some margin."""
     out = [build_model(integrator)]
     for u in rng.uniform(-size, size, (count - 1, 4)):
-        out.append(vary(copy.copy(out[0]), friction=1.5 ** u[0], torso_mass=1 + 0.15 * u[1],
+        out.append(vary(copy.copy(out[0]), friction=1.9 ** u[0], torso_mass=1 + 0.15 * u[1],
                         gear=1 + 0.1 * u[2], slope=2 * u[3]))
     return out
 
