@@ -60,11 +60,17 @@ class BatchSim:
         self.pool = mjr.Rollout(nthread=nthread)
         self.env_steps = 0  # every simulated env step is counted
 
-    def step(self, state: np.ndarray, action: np.ndarray):
-        """One env step for every row. Returns (state, touch[R, L], com)."""
-        n = len(state)
-        control = np.broadcast_to(action[:, None], (n, FRAME_SKIP, NU))
+    def step(self, state: np.ndarray, action: np.ndarray, force: np.ndarray | None = None):
+        """One env step for every row. Returns (state, touch[R, L], com).
+
+        force (n, 6) acts on the root: world-frame force, body-frame torque."""
+        n, spec = len(state), mujoco.mjtState.mjSTATE_CTRL.value
+        if force is not None:
+            action = np.concatenate([action, force, np.zeros((n, NV - 6))], 1)
+            spec |= mujoco.mjtState.mjSTATE_QFRC_APPLIED.value
+        control = np.broadcast_to(action[:, None], (n, FRAME_SKIP, action.shape[1]))
         s, sensor = self.pool.rollout(self.model, self.datas, np.ascontiguousarray(state),
+                                      control_spec=spec,
                                       control=np.ascontiguousarray(control), nstep=FRAME_SKIP)
         self.env_steps += n
         return s[:, -1].copy(), sensor[:, -1, 3:5].copy(), sensor[:, -1, :3].copy()
@@ -98,7 +104,24 @@ def push(state: np.ndarray, kick: np.ndarray) -> None:
     state[:, 25:27] += kick
 
 
-def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None):
+def harness(state: np.ndarray, gain: float, speed: float) -> np.ndarray:
+    """Training aid only: a virtual harness that keeps the torso upright, heading along x, at `speed`.
+
+    The search fades `gain` from 1 to 0; every reported score is without it."""
+    w, x, y, z = state[:, 4:8].T
+    vel = state[:, 25:31]
+    f = np.empty((len(state), 6))
+    f[:, 0] = 250 * (speed - vel[:, 0])
+    f[:, 1] = -250 * vel[:, 1] - 100 * state[:, 2]
+    f[:, 2] = 0.0  # never carries weight: the legs must
+    f[:, 3] = -600 * 2 * (w * x + y * z) - 40 * vel[:, 3]
+    f[:, 4] = -600 * 2 * (w * y - z * x) - 40 * vel[:, 4]
+    f[:, 5] = -200 * 2 * (w * z + x * y) - 20 * vel[:, 5]
+    return gain * np.clip(f, -400, 400)
+
+
+def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
+             assist: tuple[float, float] = (0.0, 0.0)):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
@@ -111,7 +134,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if kicks and t in kicks:
             push(state, kicks[t][idx])
         action = policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch)
-        state, touch, com1 = sim.step(state, action)
+        state, touch, com1 = sim.step(state, action, harness(state, *assist) if assist[0] else None)
         score[idx] += reward(com, com1, action, touch)
         steps[idx], dist[idx], com = t, state[:, 1], com1
         alive = healthy(state)

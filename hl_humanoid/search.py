@@ -35,12 +35,18 @@ def disturb(rng, states, kick, noise, horizon, every=150):
     return states, kicks
 
 
+def shaped(steps, dist, forward, speed):
+    """Extra search reward for speed (none when forward=1), capped at the target speed if given."""
+    v = dist / steps / DT
+    return (forward - 1) * 1.25 * steps * (np.minimum(v, speed) if speed else v)
+
+
 def robust(scores) -> float:
     return float(np.mean(scores) - 0.2 * np.std(scores))
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0):
     cls = POLICIES[name.split("@")[0]]
     keys = list(cls.SPACE)
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
@@ -50,6 +56,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     es = CMAES(len(keys), pop, sigma, rng)
     sim, dev = BatchSim(threads, physics), start_states(SPLITS["dev"])
     curve, tops, t0, g = [], [], time.time(), 0
+    gain = assist
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
         cands = [decode(x) for x in xs]
@@ -57,15 +64,19 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         policy = cls([c for c in cands for _ in pick])
         start, kicks = disturb(rng, dev[pick], kick, noise, horizon) if kick or noise else (dev[pick], {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
-                                      {t: np.tile(k, (pop, 1)) for t, k in kicks.items()})
-        score += (forward - 1) * 1.25 * dist / DT  # forward=1 is the official return
+                                      {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed))
+        score += shaped(steps, dist, forward, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
         es.tell(xs, vals)
         b = int(np.argmax(vals))
         tops.append((vals[b], cands[b]))
         curve.append([sim.env_steps, round(float(vals[b]), 1)])
+        # the harness fades only while the better half of the generation still survives
+        if gain and np.median(steps) > 0.8 * horizon:
+            gain = gain * 0.93 if gain > 0.01 else 0.0
+            tops.clear()  # older scores were easier to get
         if g % 20 == 0:
-            print(f"g{g} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
+            print(f"g{g} a={gain:.3f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}", flush=True)
         g += 1
     # recent winners + the CMA mean, re-ranked on all dev seeds
@@ -77,7 +88,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
                                   {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()})
     print("finalists: falls", (steps < 1000).reshape(len(final), -1).sum(1), "speed",
           (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
-    score += (forward - 1) * 1.25 * dist / DT
+    score += shaped(steps, dist, forward, speed)
     order = np.argsort([-robust(s) for s in score.reshape(len(final), -1)])
     return [final[i] for i in order[:3]], sim.env_steps + exact.env_steps, curve
 
@@ -97,6 +108,8 @@ def main():
     ap.add_argument("--forward", type=float, default=1.0, help="weight of forward speed while searching")
     ap.add_argument("--kick", type=float, default=0.0, help="random shoves of up to this many m/s")
     ap.add_argument("--noise", type=float, default=0.0, help="extra reset noise")
+    ap.add_argument("--assist", type=float, default=0.0, help="initial strength of the virtual harness")
+    ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
@@ -104,7 +117,7 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed)
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
     a.policy = a.save or a.policy
     path = CONFIG_DIR / f"{a.policy}.json"

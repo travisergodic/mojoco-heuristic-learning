@@ -9,6 +9,8 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     pitch, wpitch, vx              fore-aft feedback
     roll, wroll, vy, yaw, wyaw     sideways feedback, sign-flipped for the left leg
     st_*                           the same feedback, only while that foot carries load
+    avg_*                          feedback on stride-averaged values (slow regulation)
+    sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
 """
 
@@ -27,7 +29,9 @@ GAIT = ["bias", "sin1", "cos1"]
 HARM2 = ["sin2", "cos2"]
 SAG = ["pitch", "wpitch", "vx"]
 LAT = ["roll", "wroll", "vy", "yaw", "wyaw"]
-TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"]
+AVG_SAG, AVG_LAT = ["avg_pitch", "avg_vx"], ["avg_roll", "avg_vy", "avg_yaw"]
+SHAPE = ["sin1_vx", "cos1_vx", "sin1_pitch", "cos1_pitch"]
+TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"] + AVG_SAG + AVG_LAT + SHAPE
 T = {k: i for i, k in enumerate(TERMS)}
 LEG = ["hip_x", "hip_z", "hip_y", "knee"]
 ARM = ["sh1", "sh2", "elbow"]
@@ -45,10 +49,11 @@ TRUNK_FLIP = np.array([1, -1, -1.0])  # abd_z and abd_x change sign under mirror
 # feedback sizes differ by unit: rad, rad/s, m/s
 FB_SIGMA = {"pitch": 0.15, "wpitch": 0.03, "vx": 0.04, "roll": 0.15, "wroll": 0.03, "vy": 0.06,
             "yaw": 0.1, "wyaw": 0.03, "bias": 0.05}
+AVG_RATE, V_REF = 0.05, 2.5  # EMA over ~20 steps (most of a stride); speed the averages are centred on
 
 
 def _fb(joints, terms):
-    return {f"{j}.{t}": (0.0, FB_SIGMA[t.removeprefix("st_")], -4.0, 4.0) for j in joints for t in terms}
+    return {f"{j}.{t}": (0.0, FB_SIGMA[t.removeprefix("st_").split("_")[-1]], -4.0, 4.0) for j in joints for t in terms}
 
 
 def _wave(joints, terms, sigma=0.08):
@@ -83,12 +88,13 @@ class Gait:
         self.s = dict(self._s)
         self.phase = self.s["phase0"].copy()
         self.down = np.ones((len(self.W), 2), bool)
+        self.avg = np.zeros((len(self.W), 5))  # pitch, vx, roll, vy, yaw
 
     def keep(self, mask):
         """Drop finished rows."""
         self.W, self.kp, self.kd = self.W[mask], self.kp[mask], self.kd[mask]
         self.s = {k: v[mask] for k, v in self.s.items()}
-        self.phase, self.down = self.phase[mask], self.down[mask]
+        self.phase, self.down, self.avg = self.phase[mask], self.down[mask], self.avg[mask]
 
     def terms(self, qpos, qvel, load):
         w, x, y, z = qpos[:, 3:7].T
@@ -96,13 +102,17 @@ class Gait:
         lat = [np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), qvel[:, 3], qvel[:, 1],
                np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)), qvel[:, 5]]
         sag, lat = np.stack(sag, 1), np.stack(lat, 1)
+        now = np.stack([sag[:, 0], sag[:, 2], lat[:, 0], lat[:, 2], lat[:, 3]], 1)
+        self.avg = self.avg + AVG_RATE * (now - self.avg)
+        slow_sag, slow_lat = self.avg[:, :2] - [0.0, V_REF], self.avg[:, 2:]
         one, out = np.ones((len(qpos), 1)), []
         for leg, side in ((0, 1.0), (1, -1.0)):
             ph = self.leg_phase(leg)
             wave = np.stack([np.sin(ph), np.cos(ph), np.sin(2 * ph), np.cos(2 * ph)], 1)
             fb = np.concatenate([sag, side * lat], 1)
             st = load[:, leg:leg + 1]
-            out.append(np.concatenate([one, wave, fb, st * fb, st], 1))
+            shape = [wave[:, :2] * slow_sag[:, 1:2], wave[:, :2] * slow_sag[:, :1]]
+            out.append(np.concatenate([one, wave, fb, st * fb, st, slow_sag, side * slow_lat, *shape], 1))
         return out
 
     def leg_phase(self, leg):
@@ -177,7 +187,15 @@ class Harmonic(Contact):
              | {"duty": (0.5, 0.05, 0.2, 0.8), "k_freq": (0.0, 0.04, -0.5, 0.5)})
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic)}
+class Stride(Harmonic):
+    """+ stride-averaged speed, lean and heading regulation, and a stride shape that adapts to them."""
+
+    name = "stride"
+    SPACE = (Harmonic.SPACE | _fb(["hip_y", "knee", "abd_y"], AVG_SAG + SHAPE)
+             | _fb(["hip_x", "hip_z", "abd_x", "abd_z"], AVG_LAT))
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride)}
 
 
 def load_config(name: str) -> dict:
