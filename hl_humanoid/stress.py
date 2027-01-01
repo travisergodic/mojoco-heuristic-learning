@@ -39,7 +39,23 @@ SCENARIOS = {
     "slope_up_2deg": {"slope": 2.0},
     "slope_down_2deg": {"slope": -2.0},
     "sensor_noise": {"obs_noise": 0.02},
+    "all_mild": {"reset_noise": 0.03, "push_random": 0.5, "friction": 0.8, "torso_mass": 1.07, "gear": 0.95,
+                 "slope": -1.0, "obs_noise": 0.01},
 }
+# Beyond what the search trained on, to find where the safe range ends. Run with --limits.
+LIMITS = {
+    "long_5min": {"steps": 20000},
+    "push_any_1.5": {"push_random": 1.5},
+    "push_any_2.0": {"push_random": 2.0},
+    "friction_x0.4": {"friction": 0.4},
+    "friction_x2.5": {"friction": 2.5},
+    "torso_mass_+30%": {"torso_mass": 1.3},
+    "motors_-20%": {"gear": 0.8},
+    "slope_up_5deg": {"slope": 5.0},
+    "slope_down_5deg": {"slope": -5.0},
+    "sensor_noise_x2": {"obs_noise": 0.04},
+}
+ALL = SCENARIOS | LIMITS
 
 
 def make(cfg: dict, **kwargs) -> gym.Env:
@@ -82,7 +98,7 @@ def pusher(cfg: dict, seed: int):
 
 def run(job):
     policy_name, scenario, seed = job
-    cfg = SCENARIOS[scenario]
+    cfg = ALL[scenario]
     env, policy = make(cfg), make_policy(policy_name)
     if "obs_noise" in cfg:
         policy = NoisySensors(policy, cfg["obs_noise"], seed)
@@ -96,23 +112,24 @@ def main():
     ap.add_argument("policy")
     ap.add_argument("--split", choices=SPLITS, default="dev")
     ap.add_argument("--episodes", type=int, default=20)
-    ap.add_argument("--only", nargs="*", choices=SCENARIOS)
+    ap.add_argument("--only", nargs="*", choices=ALL)
+    ap.add_argument("--limits", action="store_true")
     ap.add_argument("--save", action="store_true", help="write results/humanoid/stress_*.csv")
     a = ap.parse_args()
-    names, seeds = a.only or list(SCENARIOS), list(SPLITS[a.split])[: a.episodes]
+    names, seeds = a.only or list(LIMITS if a.limits else SCENARIOS), list(SPLITS[a.split])[: a.episodes]
     with get_context("spawn").Pool(4) as pool:
         eps = pool.map(run, [(a.policy, n, s) for n in names for s in seeds], chunksize=2)
     rows = []
     for i, n in enumerate(names):
         part = eps[i * len(seeds):(i + 1) * len(seeds)]
         s = stats(part)
-        rows.append({"scenario": n, "settings": json.dumps(SCENARIOS[n]), "episodes": len(part),
+        rows.append({"scenario": n, "settings": json.dumps(ALL[n]), "episodes": len(part),
                      "falls": s["falls"], "speed": s["speed"], "mean": s["mean"], "min": s["min"],
                      "median_seconds": round(float(np.median([e.steps for e in part])) * DT, 1)})
         print(f"{n:16s} falls {s['falls']:3d}/{len(part)}  {s['speed']:.2f} m/s  mean {s['mean']:.0f}  min {s['min']:.0f}")
     print("total falls", sum(r["falls"] for r in rows), "/", len(eps))
     if a.save:
-        out = RESULTS / f"stress_{a.policy.replace(':', '_')}_{a.split}.csv"
+        out = RESULTS / f"{'limits' if a.limits else 'stress'}_{a.policy.replace(':', '_')}_{a.split}.csv"
         with out.open("w", newline="") as f:
             w = csv.DictWriter(f, rows[0], lineterminator="\n")
             w.writeheader()

@@ -16,13 +16,13 @@ import numpy as np
 from .envs import rollout
 from .policies import make_policy
 from .sim import DT
-from .stress import SCENARIOS, NoisySensors, make, pusher
+from .stress import ALL, NoisySensors, make, pusher
 
 W, H, EVERY = 960, 544, 2  # every 2nd step = 33 fps, real time
 
 
 def frames(policy_name, scenario, seed, steps):
-    cfg = SCENARIOS[scenario] | {"steps": steps}
+    cfg = ALL[scenario] | {"steps": steps}
     env = make(cfg)
     model, data = env.unwrapped.model, env.unwrapped.data
     model.vis.global_.offwidth, model.vis.global_.offheight = W, H
@@ -51,7 +51,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("policy")
     ap.add_argument("out")
-    ap.add_argument("--scenario", nargs="+", choices=SCENARIOS, default=["nominal"])
+    ap.add_argument("--scenario", nargs="+", choices=ALL, default=["nominal"])
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--steps", type=int, default=1000)
     a = ap.parse_args()

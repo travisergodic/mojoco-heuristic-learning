@@ -10,6 +10,7 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     roll, wroll, vy, yaw, wyaw     sideways feedback, sign-flipped for the left leg
     st_*                           the same feedback, only while that foot carries load
     avg_*                          feedback on stride-averaged values (slow regulation)
+    la_*                           launch: extra pose and feedback that fade out in the first 0.9 s
     sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
 """
@@ -32,6 +33,9 @@ LAT = ["roll", "wroll", "vy", "yaw", "wyaw"]
 AVG_SAG, AVG_LAT = ["avg_pitch", "avg_vx"], ["avg_roll", "avg_vy", "avg_yaw"]
 SHAPE = ["sin1_vx", "cos1_vx", "sin1_pitch", "cos1_pitch"]
 TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"] + AVG_SAG + AVG_LAT + SHAPE
+LA_SAG, LA_LAT = ["la_bias", "la_pitch", "la_wpitch", "la_vx"], ["la_roll", "la_wroll", "la_vy"]
+TERMS += LA_SAG + LA_LAT
+LAUNCH_STEPS = 60
 T = {k: i for i, k in enumerate(TERMS)}
 LEG = ["hip_x", "hip_z", "hip_y", "knee"]
 ARM = ["sh1", "sh2", "elbow"]
@@ -79,7 +83,7 @@ class Gait:
                 self._W[:, J[j], T[t]] = get(k)
         self._kp = np.stack([get("kp_" + j) for j in JOINTS], 1)
         self._kd = np.stack([get("kd_" + j) for j in JOINTS], 1)
-        self._s = {k: get(k) for k in ("freq", "phase0", "td_phase", "k_td", "k_freq")}
+        self._s = {k: get(k) for k in ("freq", "phase0", "td_phase", "k_td", "k_freq", "lead_roll", "lead_wroll", "lead_vy")}
         self._s["duty"] = get("duty", 0.5)
         self.reset()
 
@@ -88,13 +92,14 @@ class Gait:
         self.s = dict(self._s)
         self.phase = self.s["phase0"].copy()
         self.down = np.ones((len(self.W), 2), bool)
+        self.age = np.zeros(len(self.W))
         self.avg = np.zeros((len(self.W), 5))  # pitch, vx, roll, vy, yaw
 
     def keep(self, mask):
         """Drop finished rows."""
         self.W, self.kp, self.kd = self.W[mask], self.kp[mask], self.kd[mask]
         self.s = {k: v[mask] for k, v in self.s.items()}
-        self.phase, self.down, self.avg = self.phase[mask], self.down[mask], self.avg[mask]
+        self.phase, self.down, self.avg, self.age = (a[mask] for a in (self.phase, self.down, self.avg, self.age))
 
     def terms(self, qpos, qvel, load):
         w, x, y, z = qpos[:, 3:7].T
@@ -102,6 +107,11 @@ class Gait:
         lat = [np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), qvel[:, 3], qvel[:, 1],
                np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)), qvel[:, 5]]
         sag, lat = np.stack(sag, 1), np.stack(lat, 1)
+        # first step only: if the body already tips to one side, start on the other foot
+        lead = self.s["lead_roll"] * lat[:, 0] + self.s["lead_wroll"] * lat[:, 1] + self.s["lead_vy"] * lat[:, 2]
+        self.phase = self.phase + math.pi * ((self.age == 0) & (lead > 0))
+        fade = np.maximum(0.0, 1 - self.age / LAUNCH_STEPS)[:, None]
+        self.age = self.age + 1
         now = np.stack([sag[:, 0], sag[:, 2], lat[:, 0], lat[:, 2], lat[:, 3]], 1)
         self.avg = self.avg + AVG_RATE * (now - self.avg)
         slow_sag, slow_lat = self.avg[:, :2] - [0.0, V_REF], self.avg[:, 2:]
@@ -112,7 +122,8 @@ class Gait:
             fb = np.concatenate([sag, side * lat], 1)
             st = load[:, leg:leg + 1]
             shape = [wave[:, :2] * slow_sag[:, 1:2], wave[:, :2] * slow_sag[:, :1]]
-            out.append(np.concatenate([one, wave, fb, st * fb, st, slow_sag, side * slow_lat, *shape], 1))
+            out.append(np.concatenate([one, wave, fb, st * fb, st, slow_sag, side * slow_lat, *shape,
+                                       fade, fade * sag, fade * side * lat[:, :3]], 1))
         return out
 
     def leg_phase(self, leg):
@@ -195,7 +206,16 @@ class Stride(Harmonic):
              | _fb(["hip_x", "hip_z", "abd_x", "abd_z"], AVG_LAT))
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride)}
+class Launch(Stride):
+    """+ choice of the first foot and a launch pose that fades out; the running gait is untouched."""
+
+    name = "launch"
+    SPACE = (Stride.SPACE | _fb(["hip_y", "knee", "abd_y"], LA_SAG) | _fb(["hip_x", "abd_x"], LA_LAT)
+             | {"hip_x.la_bias": (0.0, 0.05, -4, 4),
+                "lead_roll": (0.0, 1.0, -9, 9), "lead_wroll": (0.0, 1.0, -9, 9), "lead_vy": (0.0, 1.0, -9, 9)})
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch)}
 
 
 def load_config(name: str) -> dict:

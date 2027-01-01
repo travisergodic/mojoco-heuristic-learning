@@ -10,7 +10,8 @@ import numpy as np
 from .sim import DT
 
 ENV_ID, MAX_STEPS = "Humanoid-v5", 1000
-SPLITS = {"dev": range(0, 20), "holdout": range(1000, 1050), "audit": range(2000, 2100)}  # search: dev only
+SPLITS = {"dev": range(0, 20), "compare": range(100, 300), "holdout": range(1000, 1050), "audit": range(2000, 2100)}  
+# search: dev only; compare: choosing between finished policies; holdout and audit: final report only
 _CFRC = 348 - 78  # cfrc_ext[1:] is the last block of the observation
 _FEET = [_CFRC + 6 * (b - 1) for b in (6, 9)]
 

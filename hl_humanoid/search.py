@@ -47,12 +47,13 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False):
     cls = POLICIES[name.split("@")[0]]
-    keys = list(cls.SPACE)
+    keys = [k for k in cls.SPACE if not (only_new and k in cls.__base__.SPACE)]
+    frozen = {k: v for k, v in init.items() if k not in keys}
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
     sd, lo, hi = (np.array([cls.SPACE[k][i] for k in keys]) for i in (1, 2, 3))
-    decode = lambda x: dict(zip(keys, np.clip(x0 + sd * x, lo, hi).round(5).tolist()))
+    decode = lambda x: frozen | dict(zip(keys, np.clip(x0 + sd * x, lo, hi).round(5).tolist()))
     rng = np.random.default_rng(rng_seed)
     es = CMAES(len(keys), pop, sigma, rng)
     sim, dev = BatchSim(threads, physics), start_states(SPLITS["dev"])
@@ -120,6 +121,7 @@ def main():
     ap.add_argument("--noise", type=float, default=0.0, help="extra reset noise")
     ap.add_argument("--assist", type=float, default=0.0, help="initial strength of the virtual harness")
     ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
+    ap.add_argument("--only-new", action="store_true", help="tune only what this class adds to its parent")
     ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
@@ -129,7 +131,7 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]

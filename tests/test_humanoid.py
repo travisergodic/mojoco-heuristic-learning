@@ -76,7 +76,7 @@ def test_planner_resets_cleanly():
 
 
 @pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic"),
-                                          ("harmonic", "stride")])
+                                          ("harmonic", "stride"), ("stride", "launch")])
 def test_new_mechanisms_default_to_off(parent, child):
     p = random_params(POLICIES[parent], np.random.default_rng(4))
     assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)
@@ -98,3 +98,10 @@ def test_splits_are_disjoint():
 def test_missing_variant_is_an_error_not_the_defaults():
     with pytest.raises(FileNotFoundError):
         make_policy("stride@does_not_exist")
+
+
+@pytest.mark.parametrize("scenario", ["nominal", "push_any_1.0", "slope_down_2deg", "motors_-10%"])
+def test_demo_policy_survives(scenario):
+    from hl_humanoid.stress import run
+    ep = run(("launch@lead", scenario, 0))
+    assert not ep.fell and ep.speed > 1.8

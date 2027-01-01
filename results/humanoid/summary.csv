@@ -16,3 +16,9 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 14,2027-01-01T18:26:39+00:00,search,scalar,stride@tough,dev,20,7167.42,27.69,7118.41,7244.11,0,2.193,87418134,278826098,adopted,"automatic difficulty: shoves, reset noise, random worlds; speed capped"
 15,2027-01-01T19:03:00+00:00,search,scalar,stride@show,dev,20,6991.83,27.12,6941.29,7033.55,0,2.077,117852180,396678278,adopted,"harder shoves and wider friction than the stress test, speed cap 3.2"
 16,2027-01-01T19:40:22+00:00,search,scalar,stride@swift,dev,20,7110.09,20.33,7070.69,7152.79,0,2.158,115089089,511767367,adopted,"same disturbances as stride@show, speed worth 4x"
+17,2027-01-01T19:47:59+00:00,search,structural,launch@swift,dev,20,7130.8,13.32,7107.39,7153.66,0,2.184,20191082,531958449,adopted,only launch terms tuned; running gait frozen
+18,2027-01-01T19:56:28+00:00,eval,structural,launch@lead,compare,700,,,,,,,630000,532588449,adopted,"first foot chosen from initial roll: launch falls 105/700 -> 14/700 (batched sim, seeds 300-999, reset noise x5, 150 steps). env_steps is an upper bound"
+19,2027-01-01T19:56:28+00:00,eval,structural,launch@swift,compare,800,,,,,,,0,532588449,rejected,searched launch pose/feedback: 33/800 falls vs 36/800 without; no real gain
+20,2027-01-01T19:56:28+00:00,eval,structural,mpc:stride@show,dev,12,,,,,,,0,532588449,rejected,"residual MPC: 8/8 settings fell without a closed-loop tail, 1/4 with it; >10x slower than real time. Probes not counted in env_steps"
+21,2027-01-01T19:56:35+00:00,eval,recheck,launch@lead,holdout,50,7113.35,18.0,7071.27,7150.16,0,2.16,50000,532638449,,final
+22,2027-01-01T19:56:48+00:00,eval,recheck,launch@lead,audit,100,7117.25,17.16,7079.13,7163.91,0,2.159,100000,532738449,,final

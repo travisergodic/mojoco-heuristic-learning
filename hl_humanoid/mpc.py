@@ -57,6 +57,7 @@ class ResidualMPC:
         g = self.model_gait
         g.reset()
         g.phase, g.down = np.repeat(self.gait.phase, n), np.repeat(self.gait.down, n, 0)
+        g.age = np.repeat(self.gait.age, n)
         g.avg = np.repeat(self.gait.avg, n, 0)
         state = np.repeat(np.c_[[0.0], qpos, qvel], n, 0)
         load, com = np.repeat(touch, n, 0), np.repeat(self.sim.com(state[:1]), n, 0)
