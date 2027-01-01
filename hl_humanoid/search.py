@@ -36,9 +36,10 @@ def disturb(rng, states, kick, noise, horizon, every=150):
 
 
 def shaped(steps, dist, forward, speed):
-    """Extra search reward for speed (none when forward=1), capped at the target speed if given."""
+    """Search reward minus official return: speed is worth `forward` times as much, and nothing
+    above the target speed if one is given (so overspeeding is never worth a risk)."""
     v = dist / steps / DT
-    return (forward - 1) * 1.25 * steps * (np.minimum(v, speed) if speed else v)
+    return 1.25 * steps * (forward * (np.minimum(v, speed) if speed else v) - v)
 
 
 def robust(scores) -> float:
@@ -46,7 +47,7 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0):
     cls = POLICIES[name.split("@")[0]]
     keys = list(cls.SPACE)
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
@@ -56,16 +57,16 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     es = CMAES(len(keys), pop, sigma, rng)
     sim, dev = BatchSim(threads, physics), start_states(SPLITS["dev"])
     curve, tops, t0, g = [], [], time.time(), 0
-    gain = assist
+    gain, hard = assist, start_hard  # hard: difficulty from 0 to 1, scales shoves, reset noise and worlds
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
         cands = [decode(x) for x in xs]
         pick = rng.choice(len(dev), seeds_per, replace=False)
         policy = cls([c for c in cands for _ in pick])
-        start, kicks = disturb(rng, dev[pick], kick, noise, horizon) if kick or noise else (dev[pick], {})
+        start, kicks = disturb(rng, dev[pick], hard * kick, hard * noise, horizon) if kick or noise else (dev[pick], {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
                                       {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
-                                      random_worlds(rng, seeds_per, world, physics) * pop if world else None)
+                                      random_worlds(rng, seeds_per, hard * world, physics) * pop if world else None)
         score += shaped(steps, dist, forward, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
         es.tell(xs, vals)
@@ -76,12 +77,16 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         if gain and np.median(steps) > 0.8 * horizon:
             gain = gain * 0.93 if gain > 0.01 else 0.0
             tops.clear()  # older scores were easier to get
+        elif not gain and hard < 1 and np.sort(steps.reshape(pop, -1).mean(1))[-pop // 2:].mean() > 0.85 * horizon:
+            hard = min(1.0, hard + 0.02)
+            tops.clear()
         if g % 20 == 0:
-            print(f"g{g} a={gain:.3f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
+            print(f"g{g} a={gain:.3f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}", flush=True)
         g += 1
     # recent winners + the CMA mean, re-ranked on all dev seeds
     recent = sorted(tops[-max(20, g // 4):], key=lambda t: -t[0])[:11]
+    print(f"difficulty reached {hard:.2f}", flush=True)
     final = [decode(es.mean)] + [c for _, c in recent]
     exact = BatchSim(threads, "rk4")
     start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000) if kick or noise else (dev, {})
@@ -93,7 +98,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
           (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
     score += shaped(steps, dist, forward, speed)
     order = np.argsort([-robust(s) for s in score.reshape(len(final), -1)])
-    return [final[i] for i in order[:3]], sim.env_steps + exact.env_steps, curve
+    return [final[i] for i in order[:3]], sim.env_steps + exact.env_steps, curve, hard
 
 
 def main():
@@ -113,6 +118,7 @@ def main():
     ap.add_argument("--noise", type=float, default=0.0, help="extra reset noise")
     ap.add_argument("--assist", type=float, default=0.0, help="initial strength of the virtual harness")
     ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
+    ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
@@ -120,8 +126,10 @@ def main():
     a = ap.parse_args()
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
-    top, steps, curve = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world)
+    top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard)
+    if a.kick or a.world:
+        top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
     a.policy = a.save or a.policy
     path = CONFIG_DIR / f"{a.policy}.json"
@@ -136,7 +144,7 @@ def main():
     verdict = "adopted" if adopted else "rejected"
     print(a.policy, verdict, s, flush=True)
     record({"kind": "search", "change": a.change, "policy": a.policy, "split": "dev", **s, "objective": value,
-            "params": params, "curve": curve[:: max(1, len(curve) // 50)], "settings": vars(a),
+            "params": params, "curve": curve[:: max(1, len(curve) // 50)], "settings": vars(a), "final_difficulty": round(hard, 2),
             "verdict": verdict, "note": a.note})
 
 
