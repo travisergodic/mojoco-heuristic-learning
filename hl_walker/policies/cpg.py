@@ -9,9 +9,7 @@ Siblings of cpg_reset, compared from the same start:
     cpg_warp     + stance duty and speed-dependent cadence
     cpg_legfb    + torso feedback on knees and ankles
 On top of cpg_warp:
-    cpg_h3       + third harmonic on every joint
     cpg_warpfb   + the split and legfb feedback terms
-    cpg_launch   + initial phase and a launch mode that fades out as speed builds up
 """
 
 from __future__ import annotations
@@ -150,45 +148,6 @@ class CPGLegFB(CPGReset):
                 ank + p["an_pitch"] * e + p["an_rate"] * r + p["an_v"] * v)
 
 
-class CPGH3(CPGWarp):
-    name = "cpg_h3"
-    SPACE = CPGWarp.SPACE | {
-        "hip3": (0.0, 0.05, -0.6, 0.6), "hip3_ph": (0.0, 0.4, -7, 7),
-        "knee3": (0.0, 0.05, -0.6, 0.6), "knee3_ph": (0.0, 0.4, -7, 7),
-        "ank3": (0.0, 0.05, -0.6, 0.6), "ank3_ph": (0.0, 0.4, -7, 7),
-    }
-
-    def leg_feedback(self, obs, leg):
-        p, ph = self.params, 3 * self.leg_phase(leg)
-        fb = super().leg_feedback(obs, leg)
-        return tuple(f + p[j + "3"] * math.sin(ph + p[j + "3_ph"]) for f, j in zip(fb, ("hip", "knee", "ank")))
-
-
 class CPGWarpFB(CPGWarp, CPGSplit, CPGLegFB):
     name = "cpg_warpfb"
     SPACE = CPGLegFB.SPACE | CPGSplit.SPACE | CPGWarp.SPACE
-
-
-class CPGLaunch(CPGWarpFB):
-    name = "cpg_launch"
-    SPACE = CPGWarpFB.SPACE | {
-        "phase0": (0.0, 0.3, -7, 7), "v_launch": (3.0, 0.4, 0.5, 8),
-        "la_hip": (0.0, 0.1, -1.5, 1.5), "la_knee": (0.0, 0.1, -1.5, 1.5), "la_ank": (0.0, 0.1, -1.5, 1.5),
-        "la_freq": (0.0, 0.2, -3, 3),
-    }
-
-    def reset(self):
-        super().reset()
-        self.phase = self.params["phase0"] % TAU
-        self.launch = 1.0
-
-    def leg_feedback(self, obs, leg):
-        p, w = self.params, self.launch
-        fh, fk, fa = super().leg_feedback(obs, leg)
-        return fh + w * p["la_hip"], fk + w * p["la_knee"], fa + w * p["la_ank"]
-
-    def advance(self, obs):
-        super().advance(obs)
-        self.phase = (self.phase + TAU * 0.008 * self.params["la_freq"] * self.launch) % TAU
-        # one-way: a stumble later in the run must not re-trigger the launch
-        self.launch = min(self.launch, clip(1.0 - obs[8] / self.params["v_launch"], 0.0, 1.0))

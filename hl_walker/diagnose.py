@@ -15,14 +15,22 @@ from .policies.base import foot_heights
 
 
 def trace(name: str, seed: int = 0, video: str | None = None):
-    env = make_env(render_mode="rgb_array", width=640, height=480) if video else make_env()
+    env = make_env()
+    if video:
+        import mujoco
+        data = env.unwrapped.data
+        renderer = mujoco.Renderer(env.unwrapped.model, 480, 640)
+        cam = mujoco.MjvCamera()
+        cam.distance, cam.azimuth, cam.elevation = 4.0, 90, -8
     obs_log, act_log, frames = [], [], []
 
     def on_step(step, obs, action, info):
         obs_log.append(obs.copy())
         act_log.append(action.copy())
         if video and step % 4 == 0:  # 125 Hz control -> ~31 fps
-            frames.append(env.render())
+            cam.lookat[:] = data.qpos[0], 0, 0.9
+            renderer.update_scene(data, cam)
+            frames.append(renderer.render())
 
     ep = rollout(make_policy(name), seed, env, on_step=on_step)
     env.close()

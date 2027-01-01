@@ -22,3 +22,38 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 20,2027-01-01T16:55:10+00:00,search,structural,cpg_warpfb_basin23,dev,20,1168.67,140.71,640.44,1315.69,20,2.8,1508730,42368666,adopted,"basin test: fresh start, not a descendant of the first cpg"
 21,2027-01-01T16:55:25+00:00,search,structural,cpg_warpfb_basin22,dev,20,1295.33,792.58,640.67,3130.2,17,1.856,1587579,43956245,adopted,"basin test: fresh start, not a descendant of the first cpg"
 22,2027-01-01T16:56:45+00:00,search,structural,cpg_warpfb@walk2_cpg_1,dev,20,343.25,2.71,337.94,347.43,20,1.061,498254,44454499,adopted,"walk goal v2: penalise flight, repeated steps and effort"
+23,2027-01-01T16:58:28+00:00,search,structural,cpg_warpfb@walk2_cpg_2,dev,20,2376.11,2.33,2370.69,2381.06,0,1.379,1209479,45663978,adopted,"walk goal v2: penalise flight, repeated steps and effort"
+24,2027-01-01T16:59:02+00:00,search,structural,cpg_warpfb@walk2_cpg_warpfb@walk_2,dev,20,2505.94,7.09,2492.58,2517.05,0,1.508,1524984,47188962,adopted,"walk goal v2: penalise flight, repeated steps and effort"
+25,2027-01-01T16:59:12+00:00,search,structural,cpg_warpfb@walk2_cpg_warpfb@walk_1,dev,20,2571.46,16.9,2521.22,2591.21,0,1.574,1555782,48744744,adopted,"walk goal v2: penalise flight, repeated steps and effort"
+26,2027-01-01T16:59:37+00:00,eval,recheck,cpg_warpfb@walk,dev,20,2376.11,2.33,2370.69,2381.06,0,1.379,20000,48764744,adopted,"promoted from walk2_cpg_2: no flight, strict alternation"
+27,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,1063,0,1063,1063,1,,240,48764984,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+28,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,161,0,161,161,1,,93,48765077,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+29,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,1272,0,1272,1272,0,,300,48765377,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+30,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,710,0,710,710,1,,185,48765562,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+31,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,1113,0,1113,1113,1,,258,48765820,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+32,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,543,0,543,543,1,,155,48765975,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+33,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,111,0,111,111,1,,61,48766036,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+34,2027-01-01T17:00:12+00:00,eval,structural,mpc_v1,dev,1,129,0,129,129,1,,59,48766095,rejected,300-step probe on seed 0 (plain gait: 1308). Fixed-posture terminal value punishes normal gait phases
+35,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1433,0,1433,1433,0,,300,48766395,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+36,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1348,0,1348,1348,0,,300,48766695,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+37,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1334,0,1334,1334,0,,300,48766995,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+38,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1418,0,1418,1418,0,,300,48767295,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+39,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1424,0,1424,1424,0,,300,48767595,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+40,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,788,0,788,788,1,,190,48767785,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+41,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1444,0,1444,1444,0,,300,48768085,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+42,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1475,0,1475,1475,0,,300,48768385,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+43,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1510,0,1510,1510,0,,300,48768685,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+44,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1454,0,1454,1454,0,,300,48768985,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+45,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1469,0,1469,1469,0,,300,48769285,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+46,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1473,0,1473,1473,0,,300,48769585,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+47,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1465,0,1465,1465,0,,300,48769885,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+48,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1386,0,1386,1386,0,,300,48770185,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+49,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,605,0,605,605,1,,149,48770334,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+50,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1569,0,1569,1569,0,,300,48770634,adopted,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+51,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,981,0,981,981,1,,215,48770849,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+52,2027-01-01T17:03:09+00:00,eval,scalar,mpc_probe,dev,1,1467,0,1467,1467,0,,300,48771149,rejected,"300-step probe on seed 0 (plain gait: 1308), gait-tail value"
+53,2027-01-01T17:03:18+00:00,eval,recheck,cpg_warpfb,holdout,50,5908.58,8.19,5890.58,5924.22,0,4.912,50000,48821149,,"held-out seeds, never used in search"
+54,2027-01-01T17:03:21+00:00,eval,recheck,cpg_warpfb@walk,holdout,50,2375.53,3.39,2365.3,2380.97,0,1.378,50000,48871149,,"held-out seeds, never used in search"
+55,2027-01-01T17:03:23+00:00,eval,recheck,cpg_reset,holdout,50,5470.62,14.18,5418.32,5494.08,0,4.475,50000,48921149,,"held-out seeds, never used in search"
+56,2027-01-01T17:03:26+00:00,eval,recheck,cpg,holdout,50,1955.12,82.88,1771.13,2022.45,0,0.959,50000,48971149,,"held-out seeds, never used in search"
+57,2027-01-01T17:06:04+00:00,eval,recheck,fsm,holdout,50,3220.82,455.3,1992.6,3620.82,28,2.496,45974,49017123,,held-out seeds

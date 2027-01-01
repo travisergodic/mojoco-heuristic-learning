@@ -33,7 +33,7 @@ def test_foot_heights_match_simulator():
 
 @pytest.mark.parametrize("name", sorted(POLICIES))
 def test_actions_valid_and_reset_is_clean(name):
-    env, policy = make_env(), make_policy(name)
+    env, policy = make_env(), make_policy(name, {"candidates": 3} if name == "mpc" else None)
     first = rollout(policy, 0, env, max_steps=100)
     assert rollout(policy, 0, env, max_steps=100) == first
     obs, _ = env.reset(seed=1)
@@ -57,11 +57,16 @@ def test_configs_are_within_bounds():
 def test_new_mechanisms_default_to_off():
     """A structural child started from its parent's parameters must behave like the parent."""
     for parent, child in [("cpg_reset", "cpg_split"), ("cpg_reset", "cpg_warp"), ("cpg_reset", "cpg_legfb"),
-                          ("cpg_warp", "cpg_h3"), ("cpg_warp", "cpg_warpfb"), ("cpg_warpfb", "cpg_launch")]:
+                          ("cpg_warp", "cpg_warpfb")]:
         p = load_config(parent)
         a = rollout(make_policy(parent, p), 0, max_steps=300).score
         b = rollout(make_policy(child, p), 0, max_steps=300).score
         assert a == pytest.approx(b, rel=1e-3), child
+
+
+def test_mpc_without_candidates_is_the_plain_gait():
+    a = rollout(make_policy("mpc", {"candidates": 1}), 3, max_steps=200)
+    assert a == rollout(make_policy("cpg_warpfb"), 3, max_steps=200)
 
 
 def test_ledger_rejects_tuning_on_holdout_and_accumulates(tmp_path):

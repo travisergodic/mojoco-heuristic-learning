@@ -11,7 +11,8 @@ from . import ledger
 
 
 def main():
-    rows = [r for r in ledger.read() if r["split"] == "dev" and r.get("goal", "return") == "return"]
+    rows = [r for r in ledger.read() if r["split"] == "dev" and r.get("goal", "return") == "return"
+            and r["episodes"] == 20]
     x = [r["cumulative_env_steps"] / 1e6 for r in rows]
     y = [r["mean"] for r in rows]
     best, run = [], float("-inf")
