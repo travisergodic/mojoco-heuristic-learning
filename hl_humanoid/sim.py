@@ -93,14 +93,23 @@ def healthy(state: np.ndarray) -> np.ndarray:
     return (state[:, 3] > 1.0) & (state[:, 3] < 2.0)
 
 
-def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000):
-    """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance)."""
+def push(state: np.ndarray, kick: np.ndarray) -> None:
+    """Instant horizontal velocity change of the whole body (m/s), i.e. a shove."""
+    state[:, 25:27] += kick
+
+
+def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None):
+    """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
+
+    kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
     n = len(states)
     score, steps, dist = np.zeros(n), np.zeros(n, int), np.zeros(n)
     idx, state, touch = np.arange(n), states.copy(), np.zeros((n, 2))
     com = sim.com(state)
     policy.reset()
     for t in range(1, horizon + 1):
+        if kicks and t in kicks:
+            push(state, kicks[t][idx])
         action = policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch)
         state, touch, com1 = sim.step(state, action)
         score[idx] += reward(com, com1, action, touch)

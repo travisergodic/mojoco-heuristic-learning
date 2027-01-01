@@ -19,14 +19,28 @@ from hl_walker.search import CMAES
 from .envs import SPLITS
 from .evaluate import evaluate, record, stats
 from .policies import CONFIG_DIR, POLICIES, load_config
-from .sim import BatchSim, simulate, start_states
+from .sim import DT, BatchSim, simulate, start_states
+
+
+def disturb(rng, states, kick, noise, horizon, every=150):
+    """Extra reset noise and a random shove every ~2 s, shared by all candidates of a generation."""
+    states = states.copy()
+    states[:, 8:25] += rng.uniform(-noise, noise, (len(states), 17))
+    states[:, 25:48] += rng.uniform(-noise, noise, (len(states), 23))
+    kicks = {}
+    for t in range(every, horizon, every):
+        ang = rng.uniform(0, 2 * np.pi, len(states))
+        size = kick * rng.uniform(0.3, 1.0, len(states))
+        kicks[t + int(rng.integers(-40, 40))] = np.stack([size * np.cos(ang), size * np.sin(ang)], 1)
+    return states, kicks
 
 
 def robust(scores) -> float:
     return float(np.mean(scores) - 0.2 * np.std(scores))
 
 
-def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4):
+def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
+           forward=1.0, kick=0.0, noise=0.0):
     cls = POLICIES[name.split("@")[0]]
     keys = list(cls.SPACE)
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
@@ -41,7 +55,10 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         cands = [decode(x) for x in xs]
         pick = rng.choice(len(dev), seeds_per, replace=False)
         policy = cls([c for c in cands for _ in pick])
-        score, steps, dist = simulate(policy, np.tile(dev[pick], (pop, 1)), sim, horizon)
+        start, kicks = disturb(rng, dev[pick], kick, noise, horizon) if kick or noise else (dev[pick], {})
+        score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
+                                      {t: np.tile(k, (pop, 1)) for t, k in kicks.items()})
+        score += (forward - 1) * 1.25 * dist / DT  # forward=1 is the official return
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
         es.tell(xs, vals)
         b = int(np.argmax(vals))
@@ -55,7 +72,12 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     recent = sorted(tops[-max(20, g // 4):], key=lambda t: -t[0])[:11]
     final = [decode(es.mean)] + [c for _, c in recent]
     exact = BatchSim(threads, "rk4")
-    score, *_ = simulate(cls([c for c in final for _ in dev]), np.tile(dev, (len(final), 1)), exact)
+    start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000) if kick or noise else (dev, {})
+    score, steps, dist = simulate(cls([c for c in final for _ in dev]), np.tile(start, (len(final), 1)), exact, 1000,
+                                  {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()})
+    print("finalists: falls", (steps < 1000).reshape(len(final), -1).sum(1), "speed",
+          (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
+    score += (forward - 1) * 1.25 * dist / DT
     order = np.argsort([-robust(s) for s in score.reshape(len(final), -1)])
     return [final[i] for i in order[:3]], sim.env_steps + exact.env_steps, curve
 
@@ -72,14 +94,19 @@ def main():
     ap.add_argument("--physics", choices=["rk4", "euler"], default="euler")
     ap.add_argument("--rng", type=int, default=0)
     ap.add_argument("--threads", type=int, default=4)
+    ap.add_argument("--forward", type=float, default=1.0, help="weight of forward speed while searching")
+    ap.add_argument("--kick", type=float, default=0.0, help="random shoves of up to this many m/s")
+    ap.add_argument("--noise", type=float, default=0.0, help="extra reset noise")
+    ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
     a = ap.parse_args()
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise)
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
+    a.policy = a.save or a.policy
     path = CONFIG_DIR / f"{a.policy}.json"
     old = evaluate(a.policy, "dev", load_config(a.policy)) if path.exists() else []
     steps += sum(e.steps for _, eps in runs for e in eps) + sum(e.steps for e in old)
