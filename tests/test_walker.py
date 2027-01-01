@@ -49,7 +49,7 @@ def test_fast_env_scores_exactly_like_gym():
 
 def test_configs_are_within_bounds():
     for path in CONFIG_DIR.glob("*.json"):
-        space = next((POLICIES[n].SPACE for n in (path.stem.split("@")[0], path.stem.removesuffix("_ctrl")) if n in POLICIES))
+        space = POLICIES[path.stem.split("@")[0]].SPACE
         for k, v in json.loads(path.read_text()).items():
             assert space[k][2] <= v <= space[k][3], (path.stem, k)
 

@@ -21,3 +21,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 19,2027-01-01T16:55:09+00:00,search,structural,cpg_warpfb_basin21,dev,20,2962.16,1938.75,755.84,4952.32,10,3.412,1501177,40859936,adopted,"basin test: fresh start, not a descendant of the first cpg"
 20,2027-01-01T16:55:10+00:00,search,structural,cpg_warpfb_basin23,dev,20,1168.67,140.71,640.44,1315.69,20,2.8,1508730,42368666,adopted,"basin test: fresh start, not a descendant of the first cpg"
 21,2027-01-01T16:55:25+00:00,search,structural,cpg_warpfb_basin22,dev,20,1295.33,792.58,640.67,3130.2,17,1.856,1587579,43956245,adopted,"basin test: fresh start, not a descendant of the first cpg"
+22,2027-01-01T16:56:45+00:00,search,structural,cpg_warpfb@walk2_cpg_1,dev,20,343.25,2.71,337.94,347.43,20,1.061,498254,44454499,adopted,"walk goal v2: penalise flight, repeated steps and effort"
