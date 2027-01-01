@@ -1,0 +1,7 @@
+gymnasium[mujoco]>=1.1
+numpy>=2
+matplotlib
+imageio-ffmpeg
+
+[test]
+pytest

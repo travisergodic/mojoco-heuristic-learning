@@ -1,0 +1,114 @@
+"""Batched Humanoid-v5 physics, shared by parameter search and by the online planner.
+
+Same XML, same RK4 integrator and frame skip as Gymnasium; only three sensors are added, so a
+step matches the official env to ~1e-6 (see tests); contact chaos then amplifies that. Official scores never come from here:
+the contact cost is approximated, so hl_humanoid.envs re-scores everything in Gymnasium.
+"""
+
+from __future__ import annotations
+
+from functools import lru_cache
+
+import gymnasium as gym
+import mujoco
+import numpy as np
+from mujoco import rollout as mjr
+
+FRAME_SKIP, DT = 5, 0.015
+NQ, NV, NU = 24, 23, 17
+INTEGRATORS = {"rk4": mujoco.mjtIntegrator.mjINT_RK4, "euler": mujoco.mjtIntegrator.mjINT_EULER}
+
+
+@lru_cache
+def build_model(integrator: str = "rk4") -> mujoco.MjModel:
+    env = gym.make("Humanoid-v5")
+    spec = mujoco.MjSpec.from_file(env.unwrapped.fullpath)
+    env.close()
+    com = spec.add_sensor()
+    com.name, com.type = "com", mujoco.mjtSensor.mjSENS_SUBTREECOM
+    com.objtype, com.objname = mujoco.mjtObj.mjOBJ_BODY, "torso"
+    for side in ("right", "left"):
+        geom = next(g for g in spec.geoms if g.name == f"{side}_foot")
+        site = spec.body(f"{side}_foot").add_site()
+        site.name, site.pos = f"{side}_touch", geom.pos
+        site.type, site.size = mujoco.mjtGeom.mjGEOM_SPHERE, [0.09, 0, 0]
+        touch = spec.add_sensor()
+        touch.name, touch.type = f"{side}_touch", mujoco.mjtSensor.mjSENS_TOUCH
+        touch.objtype, touch.objname = mujoco.mjtObj.mjOBJ_SITE, f"{side}_touch"
+    model = spec.compile()
+    model.opt.integrator = INTEGRATORS[integrator]
+    return model
+
+
+def start_states(seeds) -> np.ndarray:
+    """The exact [time, qpos, qvel] that Gymnasium's reset(seed) produces."""
+    env = gym.make("Humanoid-v5")
+    rows = []
+    for s in seeds:
+        env.reset(seed=int(s))
+        d = env.unwrapped.data
+        rows.append(np.r_[0.0, d.qpos, d.qvel])
+    env.close()
+    return np.array(rows)
+
+
+class BatchSim:
+    def __init__(self, nthread: int = 4, integrator: str = "rk4"):
+        self.model = build_model(integrator)
+        self.nthread = nthread
+        self.datas = [mujoco.MjData(self.model) for _ in range(max(nthread, 1))]
+        self.pool = mjr.Rollout(nthread=nthread)
+        self.env_steps = 0  # every simulated env step is counted
+
+    def step(self, state: np.ndarray, action: np.ndarray):
+        """One env step for every row. Returns (state, touch[R, L], com)."""
+        n = len(state)
+        control = np.broadcast_to(action[:, None], (n, FRAME_SKIP, NU))
+        s, sensor = self.pool.rollout(self.model, self.datas, np.ascontiguousarray(state),
+                                      control=np.ascontiguousarray(control), nstep=FRAME_SKIP)
+        self.env_steps += n
+        return s[:, -1].copy(), sensor[:, -1, 3:5].copy(), sensor[:, -1, :3].copy()
+
+    def com(self, state: np.ndarray) -> np.ndarray:
+        out, d = np.empty((len(state), 3)), self.datas[0]
+        for i, row in enumerate(state):
+            d.qpos[:] = row[1:1 + NQ]
+            mujoco.mj_kinematics(self.model, d)
+            mujoco.mj_comPos(self.model, d)
+            out[i] = d.subtree_com[1]
+        return out
+
+    def close(self):
+        self.pool.close()
+
+
+def reward(com0, com1, action, touch) -> np.ndarray:
+    """Official reward, with the (small) contact cost estimated from the foot forces."""
+    vx = (com1[:, 0] - com0[:, 0]) / DT
+    contact = np.minimum(5e-7 * 1.45 * (touch**2).sum(1), 10.0)
+    return 1.25 * vx + 5.0 - 0.1 * (action**2).sum(1) - contact
+
+
+def healthy(state: np.ndarray) -> np.ndarray:
+    return (state[:, 3] > 1.0) & (state[:, 3] < 2.0)
+
+
+def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000):
+    """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance)."""
+    n = len(states)
+    score, steps, dist = np.zeros(n), np.zeros(n, int), np.zeros(n)
+    idx, state, touch = np.arange(n), states.copy(), np.zeros((n, 2))
+    com = sim.com(state)
+    policy.reset()
+    for t in range(1, horizon + 1):
+        action = policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch)
+        state, touch, com1 = sim.step(state, action)
+        score[idx] += reward(com, com1, action, touch)
+        steps[idx], dist[idx], com = t, state[:, 1], com1
+        alive = healthy(state)
+        if not alive.all():
+            idx, state, touch, com = idx[alive], state[alive], touch[alive], com[alive]
+            policy.keep(alive)
+            if not len(idx):
+                break
+    return score, steps, dist

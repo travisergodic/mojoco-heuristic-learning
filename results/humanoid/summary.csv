@@ -1,0 +1,5 @@
+trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,env_steps,cumulative_env_steps,verdict,note
+0,2027-01-01T16:56:31+00:00,eval,baseline,zero,dev,20,197.97,2.5,194.03,204.93,20,-0.001,804,804,,no torque
+1,2027-01-01T16:57:36+00:00,search,structural,cpg,dev,20,653.36,178.89,390.74,1056.98,20,0.137,2071941,2072745,adopted,"anti-phase clock + PD, no balance feedback"
+2,2027-01-01T17:02:52+00:00,search,structural,contact,dev,20,788.46,197.37,542.45,1320.28,20,0.317,7383672,9456417,adopted,from defaults: feedback + touchdown clock reset + loaded-leg gains
+3,2027-01-01T17:03:19+00:00,search,structural,balance,dev,20,4901.68,645.6,2681.37,5215.66,5,0.397,6804665,16261082,adopted,"torso attitude/velocity feedback on hips, knees, trunk"

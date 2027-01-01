@@ -1,0 +1,94 @@
+import json
+
+import gymnasium as gym
+import numpy as np
+import pytest
+
+from hl_humanoid.envs import SPLITS, rollout, split_obs
+from hl_humanoid.mpc import ResidualMPC
+from hl_humanoid.policies import CONFIG_DIR, POLICIES, Harmonic, load_config, make_policy
+from hl_humanoid.sim import BatchSim, simulate, start_states
+
+NAMES = sorted(POLICIES)
+
+
+def random_params(cls, rng):
+    return {k: float(np.clip(v[0] + v[1] * rng.normal(), v[2], v[3])) for k, v in cls.SPACE.items()}
+
+
+def test_batched_physics_matches_gymnasium():
+    env, sim = gym.make("Humanoid-v5"), BatchSim(1)
+    rng, state = np.random.default_rng(0), start_states([0])
+    env.reset(seed=0)
+    for _ in range(25):
+        a = rng.uniform(-0.4, 0.4, 17).astype(np.float32)
+        obs, *_ = env.step(a)
+        state, touch, _ = sim.step(state, a[None].astype(float))
+        d = env.unwrapped.data
+        assert np.allclose(state[0, 1:], np.r_[d.qpos, d.qvel], atol=1e-6)
+        assert ((touch > 0) == (split_obs(obs)[2] > 0)).all()
+
+
+def test_batched_scores_match_official_scores():
+    p = random_params(Harmonic, np.random.default_rng(1))
+    score, steps, dist = simulate(Harmonic([p] * 3), start_states(range(3)), BatchSim(1))
+    for s in range(3):
+        ep = rollout(Harmonic([p]), s)
+        # ~1e-6 solver noise per step is amplified by contacts, so a fall may shift by a step
+        assert abs(ep.steps - steps[s]) <= 2
+        assert ep.score == pytest.approx(score[s], rel=0.05)
+
+
+def test_policy_is_left_right_symmetric():
+    """Mirroring the body and shifting the clock half a cycle must mirror the action."""
+    rng = np.random.default_rng(2)
+    a, b = (Harmonic([random_params(Harmonic, np.random.default_rng(3))]) for _ in range(2))
+    b.phase = b.phase + np.pi
+    qpos, qvel = rng.normal(0, 0.2, (1, 24)), rng.normal(0, 0.5, (1, 23))
+    qpos[0, 3:7] = np.array([1, 0.1, 0.2, -0.1]) / np.linalg.norm([1, 0.1, 0.2, -0.1])
+    touch = np.array([[100.0, 0.0]])
+    mq, mv = qpos.copy(), qvel.copy()
+    mq[0, [1, 4, 6]] *= -1                                  # y, quat x, quat z
+    mq[0, [7, 9]] *= -1
+    mq[0, 10:14], mq[0, 14:18] = qpos[0, 14:18], qpos[0, 10:14]
+    arm = np.array([-1, -1, 1])
+    mq[0, 18:21], mq[0, 21:24] = arm * qpos[0, 21:24], arm * qpos[0, 18:21]
+    mv[0, [1, 3, 5, 6, 8]] *= -1
+    mv[0, 9:13], mv[0, 13:17] = qvel[0, 13:17], qvel[0, 9:13]
+    mv[0, 17:20], mv[0, 20:23] = arm * qvel[0, 20:23], arm * qvel[0, 17:20]
+    u, v = a.act(qpos, qvel, touch)[0], b.act(mq, mv, touch[:, ::-1])[0]
+    assert np.allclose(v[[0, 1, 2]], u[[0, 1, 2]] * [1, -1, -1])
+    assert np.allclose(v[3:7], u[7:11]) and np.allclose(v[7:11], u[3:7])
+    assert np.allclose(v[11:14], u[14:17] * arm) and np.allclose(v[14:17], u[11:14] * arm)
+
+
+@pytest.mark.parametrize("name", NAMES)
+def test_actions_valid_and_reset_is_clean(name):
+    policy, limit = make_policy(name), []
+    first = rollout(policy, 0, max_steps=60, on_step=lambda s, o, a, *_: limit.append(np.abs(a).max()))
+    assert rollout(policy, 0, max_steps=60) == first
+    assert max(limit) <= 0.4
+
+
+def test_planner_resets_cleanly():
+    mpc = ResidualMPC(POLICIES["cpg"], load_config("cpg"), {"candidates": 8, "horizon": 6})
+    assert rollout(mpc, 0, max_steps=15) == rollout(mpc, 0, max_steps=15)
+
+
+@pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic")])
+def test_new_mechanisms_default_to_off(parent, child):
+    p = random_params(POLICIES[parent], np.random.default_rng(4))
+    assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)
+
+
+def test_configs_are_within_bounds():
+    for path in CONFIG_DIR.glob("*.json"):
+        name = path.stem.split("@")[0]
+        if name in POLICIES:
+            for k, v in json.loads(path.read_text()).items():
+                assert POLICIES[name].SPACE[k][2] <= v <= POLICIES[name].SPACE[k][3], (path.stem, k)
+
+
+def test_splits_are_disjoint():
+    seen = [s for r in SPLITS.values() for s in r]
+    assert len(seen) == len(set(seen))

@@ -13,7 +13,8 @@ dependencies = ["gymnasium[mujoco]>=1.1", "numpy>=2", "matplotlib", "imageio-ffm
 test = ["pytest"]
 
 [tool.setuptools.packages.find]
-include = ["hl_walker*"]
+include = ["hl_walker*", "hl_humanoid*"]
 
 [tool.setuptools.package-data]
 "hl_walker.policies" = ["configs/*.json"]
+"hl_humanoid" = ["configs/*.json"]

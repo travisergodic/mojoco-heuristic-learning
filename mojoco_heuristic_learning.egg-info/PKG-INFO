@@ -1,0 +1,11 @@
+Metadata-Version: 2.4
+Name: mojoco-heuristic-learning
+Version: 0.1.0
+Summary: Heuristic Learning (no neural network, no gradients) for MuJoCo walking
+Requires-Python: >=3.10
+Requires-Dist: gymnasium[mujoco]>=1.1
+Requires-Dist: numpy>=2
+Requires-Dist: matplotlib
+Requires-Dist: imageio-ffmpeg
+Provides-Extra: test
+Requires-Dist: pytest; extra == "test"

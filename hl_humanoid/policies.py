@@ -1,0 +1,196 @@
+"""Clock-driven humanoid gaits: named joint targets + PD, mirrored left/right.
+
+Only public observation content is used: joint angles/velocities, torso pose/velocity, and whether
+each foot carries load. Everything is batched (row = one episode) so that search, evaluation and
+the planner all run this same code.
+
+A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms per leg:
+    bias, sin1, cos1, sin2, cos2   the gait, at that leg's own phase
+    pitch, wpitch, vx              fore-aft feedback
+    roll, wroll, vy, yaw, wyaw     sideways feedback, sign-flipped for the left leg
+    st_*                           the same feedback, only while that foot carries load
+Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
+"""
+
+from __future__ import annotations
+
+import json
+import math
+from pathlib import Path
+
+import numpy as np
+
+CONFIG_DIR = Path(__file__).resolve().parent / "configs"
+TAU, LIMIT, DT = 2 * math.pi, 0.4, 0.015
+
+GAIT = ["bias", "sin1", "cos1"]
+HARM2 = ["sin2", "cos2"]
+SAG = ["pitch", "wpitch", "vx"]
+LAT = ["roll", "wroll", "vy", "yaw", "wyaw"]
+TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"]
+T = {k: i for i, k in enumerate(TERMS)}
+LEG = ["hip_x", "hip_z", "hip_y", "knee"]
+ARM = ["sh1", "sh2", "elbow"]
+TRUNK = ["abd_y", "abd_z", "abd_x"]
+JOINTS = LEG + ARM + TRUNK
+J = {k: i for i, k in enumerate(JOINTS)}
+
+# qpos index (qvel index is one less) and action index
+QPOS = {"R": [10, 11, 12, 13, 18, 19, 20], "L": [14, 15, 16, 17, 21, 22, 23]}
+ACT = {"R": [3, 4, 5, 6, 11, 12, 13], "L": [7, 8, 9, 10, 14, 15, 16]}
+MIRROR = np.array([1, 1, 1, 1, -1, -1, 1.0])  # left-side sign of LEG + ARM
+QT, AT = [8, 7, 9], [0, 1, 2]
+TRUNK_FLIP = np.array([1, -1, -1.0])  # abd_z and abd_x change sign under mirroring
+
+# feedback sizes differ by unit: rad, rad/s, m/s
+FB_SIGMA = {"pitch": 0.15, "wpitch": 0.03, "vx": 0.04, "roll": 0.15, "wroll": 0.03, "vy": 0.06,
+            "yaw": 0.1, "wyaw": 0.03, "bias": 0.05}
+
+
+def _fb(joints, terms):
+    return {f"{j}.{t}": (0.0, FB_SIGMA[t.removeprefix("st_")], -4.0, 4.0) for j in joints for t in terms}
+
+
+def _wave(joints, terms, sigma=0.08):
+    return {f"{j}.{t}": (0.0, sigma, -2.0, 2.0) for j in joints for t in terms}
+
+
+class Gait:
+    """Batched policy. `params` is a list of dicts, one per row."""
+
+    name, SPACE = "base", {}
+
+    def __init__(self, params: list[dict]):
+        full = [{k: v[0] for k, v in self.SPACE.items()} | p for p in params]
+        for p in params:
+            if unknown := set(p) - set(self.SPACE):
+                raise ValueError(f"{self.name}: unknown params {sorted(unknown)}")
+        n = len(full)
+        get = lambda k, default=0.0: np.array([p.get(k, default) for p in full], float)
+        self._W = np.zeros((n, len(JOINTS), len(TERMS)))
+        for k in full[0]:
+            if "." in k:
+                j, t = k.split(".")
+                self._W[:, J[j], T[t]] = get(k)
+        self._kp = np.stack([get("kp_" + j) for j in JOINTS], 1)
+        self._kd = np.stack([get("kd_" + j) for j in JOINTS], 1)
+        self._s = {k: get(k) for k in ("freq", "phase0", "td_phase", "k_td", "k_freq")}
+        self._s["duty"] = get("duty", 0.5)
+        self.reset()
+
+    def reset(self):
+        self.W, self.kp, self.kd = self._W, self._kp, self._kd
+        self.s = dict(self._s)
+        self.phase = self.s["phase0"].copy()
+        self.down = np.ones((len(self.W), 2), bool)
+
+    def keep(self, mask):
+        """Drop finished rows."""
+        self.W, self.kp, self.kd = self.W[mask], self.kp[mask], self.kd[mask]
+        self.s = {k: v[mask] for k, v in self.s.items()}
+        self.phase, self.down = self.phase[mask], self.down[mask]
+
+    def terms(self, qpos, qvel, load):
+        w, x, y, z = qpos[:, 3:7].T
+        sag = [np.arcsin(np.clip(2 * (w * y - z * x), -1, 1)), qvel[:, 4], qvel[:, 0]]
+        lat = [np.arctan2(2 * (w * x + y * z), 1 - 2 * (x * x + y * y)), qvel[:, 3], qvel[:, 1],
+               np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z)), qvel[:, 5]]
+        sag, lat = np.stack(sag, 1), np.stack(lat, 1)
+        one, out = np.ones((len(qpos), 1)), []
+        for leg, side in ((0, 1.0), (1, -1.0)):
+            ph = self.leg_phase(leg)
+            wave = np.stack([np.sin(ph), np.cos(ph), np.sin(2 * ph), np.cos(2 * ph)], 1)
+            fb = np.concatenate([sag, side * lat], 1)
+            st = load[:, leg:leg + 1]
+            out.append(np.concatenate([one, wave, fb, st * fb, st], 1))
+        return out
+
+    def leg_phase(self, leg):
+        x = ((self.phase + leg * math.pi) % TAU) / TAU
+        d = self.s["duty"]
+        return TAU * np.where(x < d, 0.5 * x / d, 0.5 + 0.5 * (x - d) / (1 - d))
+
+    def act(self, qpos, qvel, touch):
+        load = (touch > 0).astype(float)
+        fr, fl = self.terms(qpos, qvel, load)
+        tr, tl = (np.einsum("njt,nt->nj", self.W, f) for f in (fr, fl))
+        action = np.empty((len(qpos), 17))
+        for side, target, sign in (("R", tr, 1.0), ("L", tl, MIRROR)):
+            q = QPOS[side]
+            action[:, ACT[side]] = (self.kp[:, :7] * (sign * target[:, :7] - qpos[:, q])
+                                    - self.kd[:, :7] * qvel[:, np.array(q) - 1])
+        trunk = 0.5 * (tr[:, 7:] + TRUNK_FLIP * tl[:, 7:])
+        action[:, AT] = self.kp[:, 7:] * (trunk - qpos[:, QT]) - self.kd[:, 7:] * qvel[:, np.array(QT) - 1]
+        self.advance(qvel, load > 0)
+        return np.clip(action, -LIMIT, LIMIT)
+
+    def advance(self, qvel, down):
+        s = self.s
+        self.phase = self.phase + TAU * DT * (s["freq"] + s["k_freq"] * qvel[:, 0])
+        for leg in (0, 1):
+            hit = down[:, leg] & ~self.down[:, leg]
+            err = (s["td_phase"] - self.phase - leg * math.pi + math.pi) % TAU - math.pi
+            self.phase = self.phase + hit * s["k_td"] * err
+        self.phase, self.down = self.phase % TAU, down
+
+
+class Zero(Gait):
+    name = "zero"
+
+
+_PD = {f"kp_{j}": (v, 0.25 * v, 0.02, 6.0) for j, v in dict(
+    hip_x=1.5, hip_z=1.0, hip_y=1.2, knee=1.0, sh1=1.0, sh2=1.0, elbow=1.0, abd_y=2.0, abd_z=1.5, abd_x=2.0).items()}
+_PD |= {f"kd_{j}": (0.05, 0.02, 0.0, 1.0) for j in JOINTS}
+
+
+class CPG(Gait):
+    """Left/right anti-phase targets + PD; blind to balance."""
+
+    name = "cpg"
+    SPACE = ({"freq": (1.6, 0.2, 0.5, 5.0), "phase0": (0.0, 0.4, -7, 7)} | _PD
+             | _wave(LEG + ARM + ["abd_y"], GAIT) | _wave(["abd_z", "abd_x"], ["sin1", "cos1"])
+             | {"hip_y.bias": (-0.3, 0.1, -2, 2), "knee.bias": (-0.6, 0.1, -2.5, 0.5),
+                "hip_y.sin1": (-0.3, 0.1, -2, 2), "knee.cos1": (-0.3, 0.1, -2, 2)})
+
+
+class Balance(CPG):
+    """+ torso attitude and velocity steer the hips, knees and trunk."""
+
+    name = "balance"
+    SPACE = (CPG.SPACE | _fb(["hip_y", "knee", "abd_y"], SAG) | _fb(["hip_x", "hip_z", "abd_x", "abd_z"], LAT))
+
+
+class Contact(Balance):
+    """+ touchdown resets the clock, and loaded legs get their own feedback gains."""
+
+    name = "contact"
+    SPACE = (Balance.SPACE | {"td_phase": (1.6, 0.4, -7, 7), "k_td": (0.0, 0.1, 0.0, 1.0)}
+             | _fb(["hip_y", "knee"], ["st_" + k for k in SAG] + ["st_bias"])
+             | _fb(["hip_x", "hip_z"], ["st_" + k for k in LAT]))
+
+
+class Harmonic(Contact):
+    """+ second harmonic, stance duty and speed-dependent cadence."""
+
+    name = "harmonic"
+    SPACE = (Contact.SPACE | _wave(["hip_y", "knee", "hip_x", "abd_y"], HARM2, 0.05)
+             | {"duty": (0.5, 0.05, 0.2, 0.8), "k_freq": (0.0, 0.04, -0.5, 0.5)})
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic)}
+
+
+def load_config(name: str) -> dict:
+    path = CONFIG_DIR / f"{name.replace(':', '_')}.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+def make_policy(name: str, params: dict | None = None):
+    """One-row policy. "gait@variant" is another config of that gait; "mpc:gait" adds the planner,
+    whose settings come from configs/mpc_gait.json."""
+    if name.startswith("mpc:"):
+        from .mpc import ResidualMPC
+        gait = name.removeprefix("mpc:")
+        return ResidualMPC(POLICIES[gait.split("@")[0]], load_config(gait),
+                           load_config(name) if params is None else params)
+    return POLICIES[name.split("@")[0]]([load_config(name) if params is None else params])
