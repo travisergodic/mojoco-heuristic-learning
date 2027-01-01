@@ -8,10 +8,11 @@ from pathlib import Path
 from .baselines import Random, Zero
 from .cpg import CPG, CPGH3, CPGBalance, CPGLaunch, CPGLegFB, CPGReset, CPGSplit, CPGWarp, CPGWarpFB
 from .fsm import FSM
+from .mpc import MPC
 
 CONFIG_DIR = Path(__file__).resolve().parent / "configs"
 POLICIES = {c.name: c for c in (Zero, Random, CPG, CPGBalance, CPGReset, CPGSplit, CPGWarp, CPGLegFB, CPGH3,
-                                CPGWarpFB, CPGLaunch, FSM)}
+                                CPGWarpFB, CPGLaunch, FSM, MPC)}
 
 
 def load_config(name: str) -> dict:
