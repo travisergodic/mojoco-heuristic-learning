@@ -13,7 +13,7 @@ import numpy as np
 from .policies import LIMIT, Gait
 from .sim import DT, BatchSim, healthy, reward
 
-DEFAULTS = dict(horizon=20, knots=4, candidates=64, sigma=0.06, clip=0.25, temp=0.1, decay=0.95,
+DEFAULTS = dict(horizon=20, tail=0, knots=4, candidates=64, sigma=0.06, clip=0.25, temp=0.1, decay=0.95,
                 tilt_cost=2.0, yaw_cost=0.5, side_cost=0.2, fall_cost=50.0, terminal_v=10.0, euler=1)
 
 
@@ -61,8 +61,10 @@ class ResidualMPC:
         state = np.repeat(np.c_[[0.0], qpos, qvel], n, 0)
         load, com = np.repeat(touch, n, 0), np.repeat(self.sim.com(state[:1]), n, 0)
         com0, total, ok = com, np.zeros(n), np.ones(n, bool)
-        for h in range(c["horizon"]):
-            action = np.clip(g.act(state[:, 1:25], state[:, 25:], load) + residual[:, h], -LIMIT, LIMIT)
+        for h in range(c["horizon"] + c["tail"]):  # the tail is the plain gait: can it recover from here?
+            action = g.act(state[:, 1:25], state[:, 25:], load)
+            if h < c["horizon"]:
+                action = np.clip(action + residual[:, h], -LIMIT, LIMIT)
             state, load, com1 = self.sim.step(state, action)
             ok &= healthy(state)
             w, x, y, z = state[:, 4:8].T
@@ -71,5 +73,5 @@ class ResidualMPC:
             total += np.where(ok, reward(com, com1, action, load), -c["fall_cost"])
             total -= c["tilt_cost"] * (1 - up) + c["yaw_cost"] * yaw**2 + c["side_cost"] * state[:, 26] ** 2
             com = com1
-        mean_v = (com - com0)[:, 0] / (DT * c["horizon"])
+        mean_v = (com - com0)[:, 0] / (DT * (c["horizon"] + c["tail"]))
         return total + c["terminal_v"] * np.where(ok, mean_v, 0.0)

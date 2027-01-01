@@ -15,3 +15,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 13,2027-01-01T17:57:32+00:00,search,structural,stride@a,dev,20,7328.43,1063.5,3635.65,7850.71,4,2.631,33384335,191407964,adopted,stride-averaged regulation
 14,2027-01-01T18:26:39+00:00,search,scalar,stride@tough,dev,20,7167.42,27.69,7118.41,7244.11,0,2.193,87418134,278826098,adopted,"automatic difficulty: shoves, reset noise, random worlds; speed capped"
 15,2027-01-01T19:03:00+00:00,search,scalar,stride@show,dev,20,6991.83,27.12,6941.29,7033.55,0,2.077,117852180,396678278,adopted,"harder shoves and wider friction than the stress test, speed cap 3.2"
+16,2027-01-01T19:40:22+00:00,search,scalar,stride@swift,dev,20,7110.09,20.33,7070.69,7152.79,0,2.158,115089089,511767367,adopted,"same disturbances as stride@show, speed worth 4x"
