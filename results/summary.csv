@@ -16,3 +16,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 14,2027-01-01T16:49:04+00:00,search,scalar,cpg_warp_ctrl,dev,20,5769.51,19.54,5737.94,5815.76,0,4.773,1737023,33850025,adopted,control for h3/warpfb
 15,2027-01-01T16:49:04+00:00,search,scalar,cpg_h3,dev,20,5778.18,15.59,5743.04,5798.68,0,4.782,1668157,35518182,adopted,continue tuning
 16,2027-01-01T16:50:32+00:00,search,structural,cpg_warpfb@walk,dev,20,2439.58,78.35,2303.51,2653.15,0,1.444,1138978,36657160,adopted,"walking at 1.3 m/s instead of maximum return, from the slow cpg gait"
+17,2027-01-01T16:51:02+00:00,search,scalar,cpg_warpfb,dev,20,5909.77,8.99,5892.97,5922.43,0,4.914,1646827,38303987,rejected,"short horizon, more generations"

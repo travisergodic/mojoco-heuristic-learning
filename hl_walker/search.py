@@ -31,8 +31,9 @@ WALK_SPEED = 1.3
 
 def objective(eps, goal: str, horizon: int = MAX_STEPS) -> float:
     if goal == "walk":
-        # survive, hold walking speed
-        vals = [e.steps / horizon * (1 + 4 * math.exp(-((e.speed - WALK_SPEED) / 0.5) ** 2)) for e in eps]
+        # survive, hold walking speed, keep a foot down, alternate feet, do not shake
+        vals = [e.steps / horizon * (1 + 4 * math.exp(-((e.speed - WALK_SPEED) / 0.5) ** 2)
+                                     - 3 * e.flight - 3 * e.repeats - 2 * e.effort) for e in eps]
     else:
         vals = [e.score for e in eps]
     return float(np.mean(vals) - 0.2 * np.std(vals))
