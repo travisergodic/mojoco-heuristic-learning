@@ -36,7 +36,7 @@ def main():
            ylabel="mean return, 20 dev seeds", title="Walker2d-v5: gradient-free heuristic learning")
     ax.grid(alpha=0.25)
     ax.spines[["top", "right"]].set_visible(False)
-    ax.legend(frameon=False, loc="lower right")
+    ax.legend(frameon=False, loc="lower center")
     fig.tight_layout()
     fig.savefig(ledger.RESULTS / "sample_efficiency.png")
     ledger.write_summary()
