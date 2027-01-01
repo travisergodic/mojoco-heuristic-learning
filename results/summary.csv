@@ -58,3 +58,8 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 56,2027-01-01T17:03:26+00:00,eval,recheck,cpg,holdout,50,1955.12,82.88,1771.13,2022.45,0,0.959,50000,48971149,,"held-out seeds, never used in search"
 57,2027-01-01T17:06:04+00:00,eval,recheck,fsm,holdout,50,3220.82,455.3,1992.6,3620.82,28,2.496,45974,49017123,,held-out seeds
 58,2027-01-01T17:08:08+00:00,eval,structural,mpc,dev,20,1494.11,283.61,1147.69,2170.3,20,4.091,5848,49022971,adopted,"residual MPC over cpg_warpfb, full dev split"
+59,2027-01-01T17:08:20+00:00,eval,recheck,mpc,dev,20,1494.11,283.61,1147.69,2170.3,20,4.091,0,49022971,rejected,correction of trial 58: it was labelled adopted before the result was known; 20/20 falls
+60,2027-01-01T17:13:16+00:00,eval,scalar,mpc_probe,dev,2,6029.41,0.47,6028.94,6029.89,0,5.033,2000,49024971,,"full episodes, seeds 0-1: does a longer look-ahead or smaller residual stop the falls?"
+61,2027-01-01T17:13:16+00:00,eval,scalar,mpc_probe,dev,2,6125.19,9.39,6115.8,6134.58,0,5.129,2000,49026971,,"full episodes, seeds 0-1: does a longer look-ahead or smaller residual stop the falls?"
+62,2027-01-01T17:13:16+00:00,eval,scalar,mpc_probe,dev,2,5976.74,5.31,5971.43,5982.05,0,4.98,2000,49028971,,"full episodes, seeds 0-1: does a longer look-ahead or smaller residual stop the falls?"
+63,2027-01-01T17:13:16+00:00,eval,scalar,mpc_probe,dev,2,5956.24,39.54,5916.7,5995.78,0,4.96,2000,49030971,,"full episodes, seeds 0-1: does a longer look-ahead or smaller residual stop the falls?"

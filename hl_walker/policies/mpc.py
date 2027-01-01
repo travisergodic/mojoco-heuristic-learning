@@ -2,11 +2,12 @@
 
 Follows the Ant recipe in Learning Beyond Gradients. Each step samples residual torque
 sequences, rolls gait + residual forward in a private MuJoCo model, then lets the plain
-closed-loop gait continue for about a stride ("tail") and scores the real reward. Only the
+closed-loop gait continue for 0.8 s ("tail") and scores the real reward. Only the
 first residual is applied and the rest warm-starts the next step.
 
 A hand-written terminal value (fixed height/pitch targets) was tried first and made the robot
-fall: posture legitimately varies with gait phase. See mpc_v1 in results/trials.jsonl. This policy therefore uses a model of the robot;
+fall: posture legitimately varies with gait phase. A 0.3 s tail also fell, later: it drove the
+gait into states it could not recover from. See mpc_v1 and trial 58 in results/trials.jsonl.
 its state comes from the public observation, never from the live simulator.
 """
 
@@ -27,7 +28,7 @@ XML = Path(gymnasium.__file__).parent / "envs/mujoco/assets/walker2d_v5.xml"
 class MPC(Policy):
     name = "mpc"
     SPACE = {
-        "horizon": (8, 0, 1, 100), "tail": (40, 0, 0, 200), "candidates": (32, 0, 1, 500),
+        "horizon": (8, 0, 1, 100), "tail": (100, 0, 0, 200), "candidates": (12, 0, 1, 500),
         "block": (4, 0, 1, 20), "sigma": (0.4, 0, 0, 1), "limit": (1.0, 0, 0, 2), "decay": (0.9, 0, 0, 1),
         "w_speed": (8.0, 0, 0, 50),
     }
