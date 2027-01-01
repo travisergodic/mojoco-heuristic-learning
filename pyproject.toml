@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mojoco-heuristic-learning"
+version = "0.1.0"
+description = "Heuristic Learning (no neural network, no gradients) for MuJoCo walking"
+requires-python = ">=3.10"
+dependencies = ["gymnasium[mujoco]>=1.1", "numpy>=2", "matplotlib", "imageio-ffmpeg"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["hl_walker*"]
+
+[tool.setuptools.package-data]
+"hl_walker.policies" = ["configs/*.json"]

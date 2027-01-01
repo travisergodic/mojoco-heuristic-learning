@@ -1,0 +1,18 @@
+trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,env_steps,cumulative_env_steps,verdict,note
+0,2027-01-01T16:29:13+00:00,eval,baseline,zero,dev,20,94.09,10.59,82.51,117.14,20,-0.175,2317,2317,,no torque
+1,2027-01-01T16:29:13+00:00,eval,baseline,random,dev,20,22.66,6.44,7.1,35.16,20,-0.508,956,3273,,uniform torque
+2,2027-01-01T16:32:28+00:00,search,structural,cpg,dev,20,1996.19,12.56,1967.74,2016.82,0,1.0,7218863,7222136,adopted,"anti-phase clock + PD, no balance feedback"
+3,2027-01-01T16:35:31+00:00,search,structural,cpg_balance,dev,20,3592.23,25.53,3553.54,3631.85,0,2.595,6608759,13830895,adopted,add torso pitch/speed feedback on hips
+4,2027-01-01T16:37:02+00:00,search,structural,cpg_reset,dev,20,4920.03,44.75,4830.43,4975.73,0,3.924,1743960,15574855,adopted,pull the clock towards observed touchdown
+5,2027-01-01T16:37:52+00:00,search,structural,fsm,dev,20,3310.21,346.46,2231.58,3605.18,9,2.496,1676097,17250952,adopted,"event-driven stance/swing state machine, no clock"
+6,2027-01-01T16:39:13+00:00,search,scalar,cpg_reset,dev,20,5469.68,11.46,5434.31,5484.02,0,4.474,2062190,19313142,adopted,continue tuning
+7,2027-01-01T16:40:18+00:00,search,scalar,cpg_reset,dev,20,5469.68,11.46,5434.31,5484.02,0,4.474,2026025,21339167,rejected,continue tuning
+8,2027-01-01T16:41:42+00:00,search,structural,cpg_split,dev,20,5560.75,38.41,5471.28,5609.25,0,4.565,1800667,23139834,adopted,sibling test from cpg_reset 5467
+9,2027-01-01T16:42:40+00:00,search,structural,cpg_warp,dev,20,5769.51,19.54,5737.94,5815.76,0,4.773,1713096,24852930,adopted,sibling test from cpg_reset 5467
+10,2027-01-01T16:43:41+00:00,search,structural,cpg_legfb,dev,20,5469.68,11.46,5434.31,5484.02,0,4.474,1845088,26698018,adopted,sibling test from cpg_reset 5467
+11,2027-01-01T16:44:40+00:00,search,scalar,cpg_reset_ctrl,dev,20,5610.52,30.88,5543.3,5644.94,0,4.614,1846791,28544809,adopted,"control: same budget, no new structure"
+12,2027-01-01T16:47:19+00:00,search,structural,cpg_h3,dev,20,5769.51,19.54,5737.94,5815.76,0,4.773,1733453,30278262,adopted,third harmonic on top of warp
+13,2027-01-01T16:47:20+00:00,search,structural,cpg_warpfb,dev,20,5909.77,8.99,5892.97,5922.43,0,4.914,1834740,32113002,adopted,combine warp with split+legfb feedback
+14,2027-01-01T16:49:04+00:00,search,scalar,cpg_warp_ctrl,dev,20,5769.51,19.54,5737.94,5815.76,0,4.773,1737023,33850025,adopted,control for h3/warpfb
+15,2027-01-01T16:49:04+00:00,search,scalar,cpg_h3,dev,20,5778.18,15.59,5743.04,5798.68,0,4.782,1668157,35518182,adopted,continue tuning
+16,2027-01-01T16:50:32+00:00,search,structural,cpg_warpfb@walk,dev,20,2439.58,78.35,2303.51,2653.15,0,1.444,1138978,36657160,adopted,"walking at 1.3 m/s instead of maximum return, from the slow cpg gait"
