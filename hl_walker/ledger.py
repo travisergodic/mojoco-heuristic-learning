@@ -47,8 +47,8 @@ def _stamp(entry: dict, old: list[dict]) -> dict:
     }
 
 
-def write_summary(path: Path = LEDGER, out: Path = SUMMARY) -> None:
+def write_summary(path: Path = LEDGER, out: Path = SUMMARY, columns: list[str] = COLUMNS) -> None:
     with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, COLUMNS, extrasaction="ignore", lineterminator="\n")
+        w = csv.DictWriter(f, columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(read(path))
