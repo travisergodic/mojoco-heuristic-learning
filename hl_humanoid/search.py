@@ -100,10 +100,10 @@ def robust(scores) -> float:
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
            forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0, rolling=None,
-           sep=False, patience=0.0, checkpoint=None, drift=(), step_max=0.0, step_goal=0.0):
+           sep=False, patience=0.0, checkpoint=None, drift=(), step_max=0.0, step_goal=0.0, also=()):
     cls = POLICIES[name.split("@")[0]]
     init = init | dict(pin)
-    keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
+    keys = [k for k in cls.SPACE if k not in dict(pin) and (k in also or not (only_new and k in cls.__base__.SPACE))]
     frozen = {k: v for k, v in init.items() if k not in keys}
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
     sd, lo, hi = (np.array([cls.SPACE[k][i] for k in keys]) for i in (1, 2, 3))
@@ -222,6 +222,7 @@ def main():
     ap.add_argument("--assist", type=float, default=0.0, help="initial strength of the virtual harness")
     ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
     ap.add_argument("--only-new", action="store_true", help="tune only what this class adds to its parent")
+    ap.add_argument("--also", nargs="*", default=[], help="with --only-new: tune these inherited parameters too")
     ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
     ap.add_argument("--floor", type=float, default=0.0, help="the harness only fades and difficulty only rises while average speed exceeds this")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
@@ -247,7 +248,7 @@ def main():
                                a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
                                      [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look, a.rolling, a.sep, a.patience,
                                      CONFIG_DIR / f"{a.save or a.policy}.part.json",
-                                     [(k, float(v)) for k, v in (d.split("=") for d in a.drift)], *a.step)
+                                     [(k, float(v)) for k, v in (d.split("=") for d in a.drift)], *a.step, a.also)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]

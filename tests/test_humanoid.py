@@ -89,7 +89,7 @@ def test_danger_signals_are_zero_in_normal_running_and_positive_near_a_fall():
 
 
 @pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic"),
-                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint"), ("stride", "brake"), ("gears", "cautious"), ("runner", "phased")])
+                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint"), ("stride", "brake"), ("gears", "cautious"), ("runner", "phased"), ("phased", "dash")])
 def test_new_mechanisms_default_to_off(parent, child):
     p = random_params(POLICIES[parent], np.random.default_rng(4))
     assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)

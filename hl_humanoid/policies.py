@@ -72,6 +72,13 @@ def _wave(joints, terms, sigma=0.08):
     return {f"{j}.{t}": (0.0, sigma, -2.0, 2.0) for j in joints for t in terms}
 
 
+def load_config(name: str) -> dict:
+    path = CONFIG_DIR / f"{name.replace(':', '_')}.json"
+    if not path.exists() and "@" in name:
+        raise FileNotFoundError(f"no config {path.name}; refusing to fall back to default parameters")
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
 class Gait:
     """Batched policy. `params` is a list of dicts, one per row."""
 
@@ -86,7 +93,7 @@ class Gait:
         get = lambda k, default=0.0: np.array([p.get(k, default) for p in full], float)
         self._W = np.zeros((n, len(JOINTS), len(TERMS)))
         for k in full[0]:
-            if "." in k:
+            if "." in k and not k.startswith("low/"):
                 j, t = k.split(".")
                 self._W[:, J[j], T[t]] = get(k)
         self._kp = np.stack([get("kp_" + j) for j in JOINTS], 1)
@@ -266,18 +273,20 @@ class Gears(Brake):
                             "gear_down": (2.0, 0.5, 0.0, 30.0), "gear_min": (0.0, 0.1, 0.0, 1.0),
                             "gear_v": (1.5, 0.2, 0.0, 4.0)})
 
+    def low_gear(self) -> Gait:
+        return Stride([load_config(self.LOW_GEAR)])  # one row, shared by all
+
     def reset(self):
         super().reset()
-        low = Stride([load_config(self.LOW_GEAR)])
-        n = len(self._W)
-        self.low = {k: np.repeat(getattr(low, "_" + k), n, 0) for k in ("W", "kp", "kd")}
+        low, n = self.low_gear(), len(self._W)
+        self.low = {k: np.broadcast_to(getattr(low, "_" + k), getattr(self, "_" + k).shape).copy() for k in ("W", "kp", "kd")}
         self.high = {k: getattr(self, "_" + k) for k in ("W", "kp", "kd")}
         self.clock = ("freq", "td_phase", "k_td", "k_freq", "duty")
-        self.low |= {k: np.repeat(low._s[k], n) for k in self.clock}
+        self.low |= {k: np.broadcast_to(low._s[k], n).copy() for k in self.clock}
         self.high |= {k: self._s[k] for k in self.clock}
         for k in ("wait", "up", "down", "min", "v"):
             self.s["gear_" + k] = self._shift[k]
-        self.phase = np.repeat(low._s["phase0"], n)
+        self.phase = np.broadcast_to(low._s["phase0"], n).copy()
         self.gear = np.zeros(n)
         self.blend()
 
@@ -370,14 +379,24 @@ class Phased(Runner):
              | _wave(["hip_y", "knee", "hip_x"], HARM3, 0.05) | _wave(["hip_z", "abd_x", "abd_z"], HARM2, 0.05))
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner, Phased)}
+_LOW = load_config(Phased.LOW_GEAR)
 
 
-def load_config(name: str) -> dict:
-    path = CONFIG_DIR / f"{name.replace(':', '_')}.json"
-    if not path.exists() and "@" in name:
-        raise FileNotFoundError(f"no config {path.name}; refusing to fall back to default parameters")
-    return json.loads(path.read_text()) if path.exists() else {}
+class Dash(Phased):
+    """+ a starting gear of its own (parameters "low/..."), so that acceleration can be tuned too."""
+
+    name = "dash"
+    SPACE = Phased.SPACE | {f"low/{k}": (float(np.clip(_LOW.get(k, v[0]), v[2], v[3])), *v[1:]) for k, v in Stride.SPACE.items()}
+
+    def __init__(self, params):
+        self._low = [{k: p.get(f"low/{k}", self.SPACE[f"low/{k}"][0]) for k in Stride.SPACE} for p in params]
+        super().__init__(params)
+
+    def low_gear(self):
+        return Stride(self._low)
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner, Phased, Dash)}
 
 
 def make_policy(name: str, params: dict | None = None):
