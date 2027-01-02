@@ -74,6 +74,10 @@ def main():
     with get_context("spawn").Pool(4) as pool:
         for name in a.policies:
             rows = [r for r in pool.map(measure, [(name, s) for s in seeds]) if r]
+            if len(rows) < len(seeds):
+                print(f"{name:16s} {len(seeds) - len(rows)}/{len(seeds)} episodes fell before 4.5 s and are not measured")
+            if not rows:
+                continue
             worst = {k: max(r[k] for r in rows) for k in LIMITS}
             bad = [k for k in LIMITS if worst[k] > LIMITS[k]]
             print(f"{name:16s}", "PASS" if not bad else "FAIL " + ",".join(bad), {k: round(v, 2) for k, v in worst.items()})
