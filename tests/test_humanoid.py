@@ -119,3 +119,22 @@ def test_demo_policy_survives(policy, speed, scenario):
     from hl_humanoid.stress import run
     ep = run((policy, scenario, 0))
     assert not ep.fell and ep.speed > speed
+
+
+def test_gears_start_in_low_and_only_shift_up_when_moving():
+    from hl_humanoid.policies import Brake, Gears, Stride, load_config
+
+    high = load_config("brake@v6a")
+    pol = Gears([high | {"gear_wait": 0.3}])
+    low = Stride([load_config(Gears.LOW_GEAR)])
+    assert np.allclose(pol.W, low.W) and np.allclose(pol.phase, low.phase)
+    still, run = np.zeros((1, 23)), np.zeros((1, 23))
+    run[0, 0] = 4.0
+    qpos = np.zeros((1, 24))
+    qpos[0, 2:4] = 1.3, 1.0
+    for _ in range(200):
+        pol.act(qpos, still, np.zeros((1, 2)))
+    assert pol.gear[0] == 0
+    for _ in range(300):
+        pol.act(qpos, run, np.zeros((1, 2)))
+    assert pol.gear[0] == 1 and np.allclose(pol.W, Brake([high]).W)

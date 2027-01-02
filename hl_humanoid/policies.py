@@ -11,6 +11,7 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     st_*                           the same feedback, only while that foot carries load
     avg_*                          feedback on stride-averaged values (slow regulation)
     fast*, lean*, low*             brake reflex: only above a speed / lean or below a height limit
+    gear_*                         when to blend from the slow starting gait into the fast one
     la_*                           launch: extra pose and feedback that fade out in the first 0.9 s
     sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
@@ -248,7 +249,59 @@ class Brake(Stride):
              | {f"{d}_freq": (0.0, 0.1, -2.0, 2.0) for d in DANGER})
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake)}
+class Gears(Brake):
+    """+ two gears: start in a proven slower gait, blend into the fast one, shift back down in danger.
+
+    The low gear is the frozen config LOW_GEAR; the parameters here are the high gear and the shift.
+    `gear` is 0 in low and 1 in high; every gain, target and clock constant is interpolated by it.
+    """
+
+    name, LOW_GEAR = "gears", "stride@final3"
+    SPACE = (Brake.SPACE | {"gear_wait": (0.5, 0.15, 0.0, 5.0), "gear_up": (1.0, 0.2, 0.1, 10.0),
+                            "gear_down": (2.0, 0.5, 0.0, 30.0), "gear_min": (0.0, 0.1, 0.0, 1.0),
+                            "gear_v": (1.5, 0.2, 0.0, 4.0)})
+
+    def reset(self):
+        super().reset()
+        low = Stride([load_config(self.LOW_GEAR)])
+        n = len(self._W)
+        self.low = {k: np.repeat(getattr(low, "_" + k), n, 0) for k in ("W", "kp", "kd")}
+        self.high = {k: getattr(self, "_" + k) for k in ("W", "kp", "kd")}
+        self.clock = ("freq", "td_phase", "k_td", "k_freq", "duty")
+        self.low |= {k: np.repeat(low._s[k], n) for k in self.clock}
+        self.high |= {k: self._s[k] for k in self.clock}
+        for k in ("wait", "up", "down", "min", "v"):
+            self.s["gear_" + k] = self._shift[k]
+        self.phase = np.repeat(low._s["phase0"], n)
+        self.gear = np.zeros(n)
+        self.blend()
+
+    def __init__(self, params):
+        self._shift = {k: np.array([p.get("gear_" + k, self.SPACE["gear_" + k][0]) for p in params], float)
+                       for k in ("wait", "up", "down", "min", "v")}
+        super().__init__(params)
+
+    def keep(self, mask):
+        super().keep(mask)
+        self.gear = self.gear[mask]
+        self.low, self.high = ({k: v[mask] for k, v in d.items()} for d in (self.low, self.high))
+
+    def blend(self):
+        mix = lambda k: self.low[k] + self.gear.reshape(-1, *[1] * (self.low[k].ndim - 1)) * (self.high[k] - self.low[k])
+        self.W, self.kp, self.kd = mix("W"), mix("kp"), mix("kd")
+        self.s |= {k: mix(k) for k in self.clock}
+
+    def advance(self, qvel, down):
+        super().advance(qvel, down)
+        s = self.s
+        ready = (self.age * DT > s["gear_wait"]) & ((self.avg[:, 1] > s["gear_v"]) | (self.gear > 0))
+        rate = ready * s["gear_up"] - s["gear_down"] * self.danger[:, 1:].sum(1)  # leaning or sinking
+        floor = np.minimum(self.gear, s["gear_min"])  # a downshift stops at gear_min
+        self.gear = np.clip(self.gear + DT * rate, floor, 1.0)
+        self.blend()
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears)}
 
 
 def load_config(name: str) -> dict:

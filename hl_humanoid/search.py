@@ -25,6 +25,8 @@ from .sim import DT, BatchSim, random_worlds, simulate, start_states
 def disturb(rng, states, kick, noise, horizon, every=150):
     """Extra reset noise and a random shove every ~2 s, shared by all candidates of a generation."""
     states = states.copy()
+    states[:, 3:8] += rng.uniform(-noise, noise, (len(states), 5))  # torso height and tilt, as Gym's reset does
+    states[:, 4:8] /= np.linalg.norm(states[:, 4:8], axis=1, keepdims=True)
     states[:, 8:25] += rng.uniform(-noise, noise, (len(states), 17))
     states[:, 25:48] += rng.uniform(-noise, noise, (len(states), 23))
     kicks = {}
