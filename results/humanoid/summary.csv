@@ -26,3 +26,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 24,2027-01-01T22:42:06+00:00,search,scalar,stride@fastA,dev,20,5425.22,2866.22,453.17,8614.95,16,2.888,35971225,603768286,adopted,"speed first: from stride@b, light disturbance"
 25,2027-01-01T23:27:50+00:00,search,scalar,stride@fast3,dev,20,7955.34,18.98,7920.33,8001.02,0,2.84,120020860,723789146,adopted,harden the 3.6 m/s gait with automatic difficulty
 26,2027-01-02T00:15:12+00:00,search,scalar,stride@fast4,dev,20,8079.19,11.25,8052.83,8096.54,0,2.946,118906338,842695484,adopted,restart with a higher speed cap at full difficulty
+27,2027-01-02T00:27:28+00:00,search,structural,launch@fast4,dev,20,8097.92,17.16,8068.2,8128.31,0,2.957,22272871,864968355,adopted,only launch terms tuned on stride@fast4
