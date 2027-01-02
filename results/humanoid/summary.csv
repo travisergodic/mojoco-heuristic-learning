@@ -93,3 +93,5 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 91,2027-01-02T18:32:57+00:00,search,scalar,dash@na3,dev,20,9058.71,1756.53,2821.33,9888.38,5,4.28,10308255,3196399871,adopted,"running gear only, starting gear fixed"
 92,2027-01-02T18:40:03+00:00,search,scalar,dash@naf3,dev,20,8751.2,1509.37,5038.88,9754.74,8,4.154,7359737,3203759608,adopted,"running gear only, starting gear fixed"
 93,2027-01-02T18:40:07+00:00,search,scalar,dash@nbf3,dev,20,9718.13,25.12,9678.95,9759.94,0,4.281,7408241,3211167849,adopted,"running gear only, starting gear fixed"
+94,2027-01-02T19:13:04+00:00,search,structural,dash@w1,dev,20,5574.42,2843.41,1648.77,9516.89,16,3.518,22056538,3233224387,adopted,waist taken off its end stop step by step
+95,2027-01-02T19:13:06+00:00,search,structural,dash@w2,dev,20,7037.63,1873.72,2584.11,9135.9,15,3.596,22038804,3255263191,adopted,waist taken off its end stop step by step
