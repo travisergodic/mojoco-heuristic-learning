@@ -35,6 +35,8 @@ def stats(eps: list[Episode]) -> dict:
         "min": round(float(s.min()), 2), "max": round(float(s.max()), 2),
         "falls": sum(e.fell for e in eps),
         "speed": round(float(np.mean([e.speed for e in eps])), 3),
+        "gait": {k: round(float(np.mean([getattr(e, k) for e in eps])), 3)
+                 for k in ("step_length", "slip", "flight", "repeats", "effort", "lean")},
         "env_steps": sum(e.steps for e in eps),
     }
 

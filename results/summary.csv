@@ -69,3 +69,10 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 67,2027-01-02T04:28:52+00:00,search,structural,cpg_warpfb@step_a,dev,20,2343.79,7.09,2334.97,2356.83,0,1.345,1708163,50871131,adopted,"walk goal v3 (step length, slip, lean), from cpg"
 68,2027-01-02T04:29:45+00:00,search,structural,cpg_warpfb@step_c,dev,20,2397.86,3.2,2387.51,2402.21,0,1.4,2148893,53020024,adopted,"walk goal v3, from cpg_balance slowed down"
 69,2027-01-02T04:29:49+00:00,search,structural,cpg_warpfb@step_d,dev,20,2402.68,16.62,2371.9,2421.84,0,1.404,2015908,55035932,adopted,"walk goal v3, from the old walk slowed down"
+70,2027-01-02T04:35:43+00:00,search,scalar,cpg_warpfb@step_d2,dev,20,2404.49,4.76,2397.35,2411.86,0,1.405,2247450,57283382,adopted,"walk goal v4 (flight penalty doubled), from step_d"
+71,2027-01-02T04:35:49+00:00,search,scalar,cpg_warpfb@step_c2,dev,20,2389.33,2.49,2383.59,2391.8,0,1.392,2308158,59591540,adopted,"walk goal v4 (flight penalty doubled), from step_c"
+72,2027-01-02T04:35:52+00:00,search,scalar,cpg_warpfb@step_d1,dev,20,2348.44,5.55,2339.57,2358.05,0,1.35,2372259,61963799,adopted,"walk goal v4 (flight penalty doubled), from step_d"
+73,2027-01-02T04:36:04+00:00,search,scalar,cpg_warpfb@step_c1,dev,20,2401.43,2.86,2396.4,2409.38,0,1.404,2398151,64361950,adopted,"walk goal v4 (flight penalty doubled), from step_c"
+74,2027-01-02T04:36:46+00:00,eval,recheck,cpg_warpfb@walk,holdout,50,2375.53,3.39,2365.3,2380.97,0,1.378,50000,64411950,,"old shuffling walk, gait metrics for comparison"
+75,2027-01-02T04:36:47+00:00,eval,recheck,cpg_warpfb@walk,dev,20,2348.44,5.55,2339.57,2358.05,0,1.35,20000,64431950,adopted,promoted from step_d1: upright heel-strike walk; step_c1 tied on the goal but leans back 23 deg
+76,2027-01-02T04:36:49+00:00,eval,recheck,cpg_warpfb@walk,holdout,50,2349.25,5.07,2336.93,2357.6,0,1.351,50000,64481950,,"held-out seeds, new walk"
