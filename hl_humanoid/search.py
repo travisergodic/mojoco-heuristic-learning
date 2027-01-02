@@ -68,7 +68,7 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=()):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0):
     cls = POLICIES[name.split("@")[0]]
     init = init | dict(pin)
     keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
@@ -89,7 +89,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         start, kicks = disturb(rng, dev[pick], hard * kick, hard * noise, horizon, clean=clean) if kick or noise else (dev[pick], {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
                                       {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
-                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None)
+                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None, look)
         fw = np.tile(np.where(np.arange(seeds_per) < clean, forward, 1.0), pop) if clean else forward
         score += shaped(steps, dist, fw, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
@@ -123,7 +123,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     score, steps, dist = simulate(cls([c for c in final for _ in dev]), np.tile(start, (len(final), 1)), exact, 1000,
                                   {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()},
                                   worlds=calm_worlds(np.random.default_rng(99), len(dev), world, "rk4", quiet) * len(final)
-                                  if world else None)
+                                  if world else None, look=look)
     if quiet:
         forward = np.tile(np.where(np.arange(len(dev)) < quiet, forward, 1.0), len(final))
         print("finalists undisturbed speed", (dist / steps / DT).reshape(len(final), -1)[:, :quiet].mean(1).round(2), flush=True)
@@ -158,6 +158,7 @@ def main():
     ap.add_argument("--clean", type=int, default=0, help="this many seeds per generation run undisturbed; only they earn "
                     "the speed bonus, the disturbed ones just have to survive")
     ap.add_argument("--pin", nargs="*", default=[], metavar="NAME=VALUE", help="hold these parameters fixed while tuning the rest")
+    ap.add_argument("--look", type=float, default=0.0, help="weight of the posture cost (see sim.posture_cost)")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
@@ -166,7 +167,7 @@ def main():
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
                                a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
-                                     [(k, float(v)) for k, v in (p.split("=") for p in a.pin)])
+                                     [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]

@@ -36,6 +36,11 @@ def build_model(integrator: str = "rk4") -> mujoco.MjModel:
         touch = spec.add_sensor()
         touch.name, touch.type = f"{side}_touch", mujoco.mjtSensor.mjSENS_TOUCH
         touch.objtype, touch.objname = mujoco.mjtObj.mjOBJ_SITE, f"{side}_touch"
+    for side in ("right", "left"):  # hands in the torso frame, for the posture cost
+        hand = spec.add_sensor()
+        hand.name, hand.type = f"{side}_hand_pos", mujoco.mjtSensor.mjSENS_FRAMEPOS
+        hand.objtype, hand.objname = mujoco.mjtObj.mjOBJ_GEOM, f"{side}_hand"
+        hand.reftype, hand.refname = mujoco.mjtObj.mjOBJ_BODY, "torso"
     model = spec.compile()
     model.opt.integrator = INTEGRATORS[integrator]
     return model
@@ -95,6 +100,7 @@ class BatchSim:
                                       control_spec=spec,
                                       control=np.ascontiguousarray(control), nstep=FRAME_SKIP)
         self.env_steps += n
+        self.hands = sensor[:, -1, 5:11].reshape(n, 2, 3).copy()
         return s[:, -1].copy(), sensor[:, -1, 3:5].copy(), sensor[:, -1, :3].copy()
 
     def com(self, state: np.ndarray) -> np.ndarray:
@@ -142,10 +148,24 @@ def harness(state: np.ndarray, gain: float, speed: float) -> np.ndarray:
     return gain * np.clip(f, -400, 400)
 
 
+def posture_cost(state: np.ndarray, hands: np.ndarray, heading: np.ndarray) -> np.ndarray:
+    """Training only: how far the body is outside a normal running posture (0 inside it).
+
+    The margins are tighter than the acceptance limits in hl_humanoid.posture."""
+    w, x, y, z = state[:, 4:8].T
+    pitch, roll = np.abs(2 * (w * y - z * x)), np.abs(2 * (w * x + y * z))
+    over = lambda value, limit: np.maximum(0.0, value - limit)
+    return (3 * over(np.abs(heading), 0.15) + 3 * over(pitch, 0.25) + 3 * over(roll, 0.15)
+            + 3 * over(np.abs(state[:, 8:11]).max(1), 0.50)
+            + 5 * over(np.abs(hands[:, :, 1]).max(1), 0.40) + 5 * over(hands[:, :, 2].max(1), 0.0))
+
+
 def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
-             assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None):
+             assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None,
+             look: float = 0.0):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
+    look > 0 subtracts that much posture cost from the score (training only).
     worlds optionally gives every row its own model.
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
     n = len(states)
@@ -153,6 +173,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
     idx, state, touch = np.arange(n), states.copy(), np.zeros((n, 2))
     com = sim.com(state)
     policy.reset()
+    heading = np.zeros(n)  # one-second average of yaw
     for t in range(1, horizon + 1):
         if kicks and t in kicks:
             push(state, kicks[t][idx])
@@ -160,6 +181,11 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         state, touch, com1 = sim.step(state, action, harness(state, *assist) if assist[0] else None,
                                      [worlds[i] for i in idx] if worlds else None)
         score[idx] += reward(com, com1, action, touch)
+        if look:
+            w, x, y, z = state[:, 4:8].T
+            yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
+            heading[idx] += 0.015 * (yaw - heading[idx])
+            score[idx] -= look * posture_cost(state, sim.hands, heading[idx])
         steps[idx], dist[idx], com = t, state[:, 1], com1
         alive = healthy(state)
         if not alive.all():

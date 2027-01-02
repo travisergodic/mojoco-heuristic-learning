@@ -190,3 +190,15 @@ def test_reference_loader_refuses_anything_but_arrays(tmp_path):
         z.writestr("policy.pth", inner.getvalue())
     with pytest.raises(pickle.UnpicklingError, match="refused"):
         load_arrays(tmp_path / "m.zip")
+
+
+def test_posture_cost_is_training_only_and_zero_when_upright():
+    from hl_humanoid.sim import posture_cost
+
+    st = start_states([0])
+    ok, wide = np.array([[[0.2, -0.3, -0.1], [0.2, 0.3, -0.1]]]), np.array([[[0.0, -0.8, 0.3], [0.0, 0.3, -0.1]]])
+    assert posture_cost(st, ok, np.zeros(1))[0] == 0
+    assert posture_cost(st, wide, np.zeros(1))[0] > 1 and posture_cost(st, ok, np.array([1.2]))[0] > 1
+    run = lambda look: simulate(Harmonic([{}]), st, BatchSim(1), 30, look=look)
+    (a, n, d), (b, n2, d2) = run(0.0), run(1.0)
+    assert n == n2 and d == d2 and b <= a
