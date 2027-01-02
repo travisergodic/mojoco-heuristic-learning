@@ -28,3 +28,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 26,2027-01-02T00:15:12+00:00,search,scalar,stride@fast4,dev,20,8079.19,11.25,8052.83,8096.54,0,2.946,118906338,842695484,adopted,restart with a higher speed cap at full difficulty
 27,2027-01-02T00:27:28+00:00,search,structural,launch@fast4,dev,20,8097.92,17.16,8068.2,8128.31,0,2.957,22272871,864968355,adopted,only launch terms tuned on stride@fast4
 28,2027-01-02T01:17:35+00:00,search,scalar,stride@fast5,dev,20,8405.31,12.96,8379.09,8427.94,0,3.205,140930685,1005899040,adopted,shorter episodes weigh the launch more; harder shoves and resets
+29,2027-01-02T02:06:16+00:00,search,scalar,stride@final3,dev,20,8275.88,17.02,8232.08,8306.03,0,3.097,138597628,1144496668,adopted,"consolidate: no reward above 3.25 m/s, wider worlds, longer episodes"
