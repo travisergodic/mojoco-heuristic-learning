@@ -12,6 +12,7 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     avg_*                          feedback on stride-averaged values (slow regulation)
     fast*, lean*, low*             brake reflex: only above a speed / lean or below a height limit
     gear_*                         when to blend from the slow starting gait into the fast one
+    care_*                         early signs of trouble that lower the top gear for a while
     la_*                           launch: extra pose and feedback that fade out in the first 0.9 s
     sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
@@ -301,7 +302,50 @@ class Gears(Brake):
         self.blend()
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears)}
+class Cautious(Gears):
+    """+ caution: a shove, a persistent forward lean or an overspeed lowers the top gear for a few seconds.
+
+    Shifting down at full speed is itself safe, so it is done on early signs, before balance is at risk.
+    """
+
+    name = "cautious"
+    SPACE = (Gears.SPACE | {"care_jump": (0.0, 1.0, 0.0, 20.0), "jump_min": (0.35, 0.05, 0.1, 2.0),
+                            "care_lean": (0.0, 0.5, 0.0, 20.0), "care_fast": (0.0, 0.5, 0.0, 20.0),
+                            "care_low": (0.0, 0.5, 0.0, 20.0), "care_tau": (4.0, 0.7, 0.3, 30.0),
+                            "care_drop": (2.0, 0.4, 0.1, 10.0), "care_age": (3.0, 0.3, 0.0, 8.0)})
+    KEYS = ("care_jump", "jump_min", "care_lean", "care_fast", "care_low", "care_tau", "care_drop", "care_age")
+
+    def __init__(self, params):
+        self._care = {k: np.array([p.get(k, self.SPACE[k][0]) for p in params], float) for k in self.KEYS}
+        super().__init__(params)
+
+    def reset(self):
+        super().reset()
+        self.s |= self._care
+        self.care, self.v_last = np.zeros(len(self._W)), None
+
+    def keep(self, mask):
+        super().keep(mask)
+        self.care = self.care[mask]
+        self.v_last = None if self.v_last is None else self.v_last[mask]
+
+    def advance(self, qvel, down):
+        s, before = self.s, self.gear
+        v = qvel[:, :2].copy()
+        jump = np.zeros(len(v)) if self.v_last is None else np.hypot(*(v - self.v_last).T)
+        self.v_last = v
+        alarm = (self.danger * np.stack([s["care_fast"], s["care_lean"], s["care_low"]], 1)).sum(1)
+        alarm = DT * alarm * (self.age * DT > s["care_age"])  # leaning is normal while accelerating
+        alarm = alarm + s["care_jump"] * np.maximum(0.0, jump - s["jump_min"]) * (self.age * DT > 1.0)
+        self.care = np.clip(self.care * (1 - DT / s["care_tau"]) + alarm, 0.0, 1.0)
+        super().advance(qvel, down)
+        top = np.maximum(1 - self.care, before - DT * s["care_drop"])
+        if (self.gear > top).any():
+            self.gear = np.minimum(self.gear, top)
+            self.blend()
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious)}
 
 
 def load_config(name: str) -> dict:

@@ -89,7 +89,7 @@ def test_danger_signals_are_zero_in_normal_running_and_positive_near_a_fall():
 
 
 @pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic"),
-                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint"), ("stride", "brake")])
+                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint"), ("stride", "brake"), ("gears", "cautious")])
 def test_new_mechanisms_default_to_off(parent, child):
     p = random_params(POLICIES[parent], np.random.default_rng(4))
     assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)
@@ -138,3 +138,34 @@ def test_gears_start_in_low_and_only_shift_up_when_moving():
     for _ in range(300):
         pol.act(qpos, run, np.zeros((1, 2)))
     assert pol.gear[0] == 1 and np.allclose(pol.W, Brake([high]).W)
+
+
+def test_a_shove_lowers_the_top_gear_for_a_while():
+    from hl_humanoid.policies import Cautious, load_config
+
+    pol = Cautious([load_config("gears@a") | {"care_jump": 2.0}])
+    qpos, run = np.zeros((1, 24)), np.zeros((1, 23))
+    qpos[0, 2:4], run[0, 0] = (1.3, 1.0), 4.0
+    shoved = run.copy()
+    shoved[0, 1] = 0.8
+    still = np.zeros((1, 2))
+    for _ in range(400):
+        pol.act(qpos, run, still)
+    assert pol.gear[0] == 1
+    for v in [shoved] + [run] * 40:
+        pol.act(qpos, v, still)
+    assert pol.gear[0] < 0.6
+    for _ in range(3000):
+        pol.act(qpos, run, still)
+    assert pol.gear[0] > 0.95
+
+
+def test_clean_rows_are_left_undisturbed():
+    from hl_humanoid.search import calm_worlds, disturb
+
+    base = start_states([0, 1, 2])
+    st, kicks = disturb(np.random.default_rng(0), base, 1.0, 0.05, 400, clean=1)
+    assert (st[0] == base[0]).all() and (st[1] != base[1]).any()
+    assert all((k[0] == 0).all() and (k[1:] != 0).any() for k in kicks.values())
+    w = calm_worlds(np.random.default_rng(0), 3, 1.0, "euler", 2)
+    assert w[0] is w[1] and w[2] is not w[0]

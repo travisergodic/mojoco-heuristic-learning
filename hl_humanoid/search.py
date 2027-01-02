@@ -22,19 +22,27 @@ from .policies import CONFIG_DIR, POLICIES, load_config
 from .sim import DT, BatchSim, random_worlds, simulate, start_states
 
 
-def disturb(rng, states, kick, noise, horizon, every=150):
-    """Extra reset noise and a random shove every ~2 s, shared by all candidates of a generation."""
-    states = states.copy()
+def disturb(rng, states, kick, noise, horizon, every=150, clean=0):
+    """Extra reset noise and a random shove every ~2 s, shared by all candidates of a generation.
+    The first `clean` rows are left exactly as they were."""
+    original, states = states, states.copy()
     states[:, 3:8] += rng.uniform(-noise, noise, (len(states), 5))  # torso height and tilt, as Gym's reset does
     states[:, 4:8] /= np.linalg.norm(states[:, 4:8], axis=1, keepdims=True)
     states[:, 8:25] += rng.uniform(-noise, noise, (len(states), 17))
     states[:, 25:48] += rng.uniform(-noise, noise, (len(states), 23))
+    states[:clean] = original[:clean]
     kicks = {}
     for t in range(every, horizon, every):
         ang = rng.uniform(0, 2 * np.pi, len(states))
-        size = kick * rng.uniform(0.3, 1.0, len(states))
+        size = kick * rng.uniform(0.3, 1.0, len(states)) * (np.arange(len(states)) >= clean)
         kicks[t + int(rng.integers(-40, 40))] = np.stack([size * np.cos(ang), size * np.sin(ang)], 1)
     return states, kicks
+
+
+def calm_worlds(rng, count, size, physics, clean):
+    """random_worlds with the first `clean` models unmodified."""
+    w = random_worlds(rng, count, size, physics)
+    return [w[0]] * clean + w[clean:]
 
 
 def shaped(steps, dist, forward, speed):
@@ -44,11 +52,15 @@ def shaped(steps, dist, forward, speed):
     return 1.25 * steps * (forward * (np.minimum(v, speed) if speed else v) - v)
 
 
-def ready(steps, dist, vals, horizon, floor) -> bool:
-    """Make it harder only once the better half both survives and still runs faster than `floor`."""
+def ready(steps, dist, vals, horizon, floor, clean=0) -> bool:
+    """Make it harder only once the better half both survives and still runs faster than `floor`
+    (on the undisturbed rows, if there are any)."""
     best = np.argsort(-vals)[: len(vals) // 2]
     steps, dist = steps.reshape(len(vals), -1)[best], dist.reshape(len(vals), -1)[best]
-    return steps.mean() > 0.85 * horizon and dist.sum() / steps.sum() / DT > floor
+    alive = steps.mean() > 0.85 * horizon
+    if clean:
+        steps, dist = steps[:, :clean], dist[:, :clean]
+    return alive and dist.sum() / steps.sum() / DT > floor
 
 
 def robust(scores) -> float:
@@ -56,7 +68,7 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0):
     cls = POLICIES[name.split("@")[0]]
     keys = [k for k in cls.SPACE if not (only_new and k in cls.__base__.SPACE)]
     frozen = {k: v for k, v in init.items() if k not in keys}
@@ -73,11 +85,12 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         cands = [decode(x) for x in xs]
         pick = rng.choice(len(dev), seeds_per, replace=False)
         policy = cls([c for c in cands for _ in pick])
-        start, kicks = disturb(rng, dev[pick], hard * kick, hard * noise, horizon) if kick or noise else (dev[pick], {})
+        start, kicks = disturb(rng, dev[pick], hard * kick, hard * noise, horizon, clean=clean) if kick or noise else (dev[pick], {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
                                       {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
-                                      random_worlds(rng, seeds_per, hard * world, physics) * pop if world else None)
-        score += shaped(steps, dist, forward, speed)
+                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None)
+        fw = np.tile(np.where(np.arange(seeds_per) < clean, forward, 1.0), pop) if clean else forward
+        score += shaped(steps, dist, fw, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
         es.tell(xs, vals)
         b = int(np.argmax(vals))
@@ -87,11 +100,12 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         if gain and np.median(steps) > 0.8 * horizon:
             gain = gain * 0.93 if gain > 0.01 else 0.0
             tops.clear()  # older scores were easier to get
-        elif not gain and hard < 1 and ready(steps, dist, vals, horizon, floor):
+        elif not gain and hard < 1 and ready(steps, dist, vals, horizon, floor, clean):
             hard = min(1.0, hard + 0.02)
             tops.clear()
         if g % 20 == 0:
-            print(f"g{g} a={gain:.3f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
+            calm = (dist / steps / DT).reshape(pop, -1)[:, :clean].mean() if clean else 0
+            print(f"g{g} a={gain:.3f} calm={calm:.2f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}", flush=True)
         g += 1
     # recent winners + the CMA mean, re-ranked on all dev seeds
@@ -100,12 +114,18 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     final = [decode(es.mean)] + [c for _, c in recent]
     exact = BatchSim(threads, "rk4")
     if kick or world:
-        dev = np.tile(dev, (3, 1))  # three different disturbances per dev seed
-    start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000) if kick or noise else (dev, {})
+        quiet = len(dev) if clean else 0
+        dev = np.tile(dev, (4 if clean else 3, 1))  # three different disturbances per dev seed
+    else:
+        quiet = 0
+    start, kicks = disturb(np.random.default_rng(99), dev, kick, noise, 1000, clean=quiet) if kick or noise else (dev, {})
     score, steps, dist = simulate(cls([c for c in final for _ in dev]), np.tile(start, (len(final), 1)), exact, 1000,
                                   {t: np.tile(k, (len(final), 1)) for t, k in kicks.items()},
-                                  worlds=random_worlds(np.random.default_rng(99), len(dev), world, "rk4") * len(final)
+                                  worlds=calm_worlds(np.random.default_rng(99), len(dev), world, "rk4", quiet) * len(final)
                                   if world else None)
+    if quiet:
+        forward = np.tile(np.where(np.arange(len(dev)) < quiet, forward, 1.0), len(final))
+        print("finalists undisturbed speed", (dist / steps / DT).reshape(len(final), -1)[:, :quiet].mean(1).round(2), flush=True)
     print("finalists: falls", (steps < 1000).reshape(len(final), -1).sum(1), "speed",
           (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
     score += shaped(steps, dist, forward, speed)
@@ -134,6 +154,8 @@ def main():
     ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
     ap.add_argument("--floor", type=float, default=0.0, help="difficulty only rises while average speed exceeds this")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
+    ap.add_argument("--clean", type=int, default=0, help="this many seeds per generation run undisturbed; only they earn "
+                    "the speed bonus, the disturbed ones just have to survive")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
@@ -141,7 +163,7 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
