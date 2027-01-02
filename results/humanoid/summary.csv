@@ -64,3 +64,5 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 62,2027-01-02T14:02:52+00:00,search,scalar,phased@pf4,dev,20,8957.83,1752.56,3398.11,9606.37,2,4.034,19723000,2777407262,adopted,cycle 4 firm
 63,2027-01-02T14:12:05+00:00,search,scalar,phased@ps5,dev,20,9604.62,107.14,9159.13,9677.53,1,4.218,13445014,2790852276,adopted,cycle 5 speed
 64,2027-01-02T14:22:47+00:00,search,scalar,phased@pf5,dev,20,9194.86,1535.56,2506.03,9627.19,1,4.088,18509093,2809361369,adopted,cycle 5 firm
+65,2027-01-02T14:38:37+00:00,search,structural,phased@c1,dev,20,9422.21,155.82,8997.68,9606.96,1,4.076,7564449,2816925818,adopted,"cadence pushed up step by step, no harness"
+66,2027-01-02T14:38:38+00:00,search,structural,phased@c2,dev,20,8159.51,1913.24,2628.16,9320.01,8,3.747,7512841,2824438659,adopted,"cadence pushed up step by step, no harness"

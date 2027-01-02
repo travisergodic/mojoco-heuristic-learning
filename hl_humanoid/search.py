@@ -100,7 +100,7 @@ def robust(scores) -> float:
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
            forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0, rolling=None,
-           sep=False, patience=0.0, checkpoint=None):
+           sep=False, patience=0.0, checkpoint=None, drift=()):
     cls = POLICIES[name.split("@")[0]]
     init = init | dict(pin)
     keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
@@ -118,6 +118,9 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     trend, best_trend = None, -np.inf  # smoothed median score, for the plateau test
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
+        if drift and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):  # last generation coped: move on
+            for k, by in drift:
+                frozen[k] = round(frozen[k] + by, 5)
         cands = [decode(x) for x in xs]
         pick = rng.choice(len(dev), seeds_per, replace=False)
         base, warm = dev[pick], None
@@ -153,6 +156,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
             print(f"g{g} a={gain:.3f} calm={calm:.2f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}"
                   + (f" meanfall={mean_falls / min(20, g + 1):.0%}" if rolling else ""), flush=True)
+            if drift:
+                print("   ", {k: frozen[k] for k, _ in drift}, flush=True)
             mean_falls = 0.0
         g += 1
         trend = float(np.median(vals)) if trend is None else 0.95 * trend + 0.05 * float(np.median(vals))
@@ -218,6 +223,8 @@ def main():
     ap.add_argument("--look", type=float, default=0.0, help="weight of the posture cost (see sim.posture_cost)")
     ap.add_argument("--rolling", type=int, nargs=2, metavar=("FROM", "TO"), help="candidates take over the current mean's "
                     "run somewhere in this range of steps, so a short --horizon is enough")
+    ap.add_argument("--drift", nargs="*", default=[], metavar="NAME=STEP", help="push a pinned parameter by STEP every few "
+                    "generations, as long as most segments survive and stay above --floor")
     ap.add_argument("--sep", action="store_true", help="diagonal covariance, for many parameters")
     ap.add_argument("--patience", type=float, default=0.0, help="stop after this many minutes without progress")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
@@ -229,7 +236,8 @@ def main():
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
                                a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
                                      [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look, a.rolling, a.sep, a.patience,
-                                     CONFIG_DIR / f"{a.save or a.policy}.part.json")
+                                     CONFIG_DIR / f"{a.save or a.policy}.part.json",
+                                     [(k, float(v)) for k, v in (d.split("=") for d in a.drift)])
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
