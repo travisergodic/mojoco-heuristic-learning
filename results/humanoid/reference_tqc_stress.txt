@@ -1,0 +1,17 @@
+nn:tqc = farama-minari/Humanoid-v5-TQC-expert, compare seeds 100-119
+nominal          falls   1/20  4.97 m/s  mean 10398  min 5824
+long_60s         falls   3/20  5.40 m/s  mean 41760  min 5824
+reset_noise_x5   falls   4/20  4.06 m/s  mean 8540  min 261
+push_front_0.5   falls  10/20  4.89 m/s  mean 8822  min 4433
+push_back_0.5    falls   0/20  4.83 m/s  mean 10448  min 10375
+push_side_0.5    falls   4/20  4.89 m/s  mean 9986  min 6842
+push_any_1.0     falls  17/20  4.17 m/s  mean 5301  min 1941
+friction_x0.6    falls  20/20  4.05 m/s  mean 5132  min 559
+friction_x1.5    falls  18/20  3.54 m/s  mean 3885  min 769
+torso_mass_+15%  falls  20/20  2.42 m/s  mean 1241  min 834
+motors_-10%      falls  20/20  2.63 m/s  mean 1384  min 556
+slope_up_2deg    falls   1/20  4.47 m/s  mean 9718  min 1761
+slope_down_2deg  falls  19/20  4.81 m/s  mean 7231  min 937
+sensor_noise     falls   0/20  4.96 m/s  mean 10591  min 10381
+all_mild         falls  20/20  2.78 m/s  mean 1444  min 453
+total falls 157 / 300

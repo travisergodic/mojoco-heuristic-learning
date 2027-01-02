@@ -363,4 +363,7 @@ def make_policy(name: str, params: dict | None = None):
         gait = name.removeprefix("mpc:")
         return ResidualMPC(POLICIES[gait.split("@")[0]], load_config(gait),
                            load_config(name) if params is None else params)
+    if name.startswith("nn:"):
+        from .reference import Network
+        return Network(name.removeprefix("nn:"))
     return POLICIES[name.split("@")[0]]([load_config(name) if params is None else params])

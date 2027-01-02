@@ -43,7 +43,7 @@ def rollout(policy, seed: int, env=None, max_steps: int = MAX_STEPS, on_step=Non
     policy.reset()
     x0, score, terminated = float(info["x_position"]), 0.0, False
     for step in range(1, max_steps + 1):
-        action = policy.act(*split_obs(obs))[0]
+        action = policy.act_obs(obs, env) if hasattr(policy, "act_obs") else policy.act(*split_obs(obs))[0]
         obs, r, terminated, truncated, info = env.step(action.astype(np.float32))
         score += float(r)
         if on_step:

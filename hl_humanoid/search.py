@@ -68,9 +68,10 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=()):
     cls = POLICIES[name.split("@")[0]]
-    keys = [k for k in cls.SPACE if not (only_new and k in cls.__base__.SPACE)]
+    init = init | dict(pin)
+    keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
     frozen = {k: v for k, v in init.items() if k not in keys}
     x0 = np.array([init.get(k, cls.SPACE[k][0]) for k in keys])
     sd, lo, hi = (np.array([cls.SPACE[k][i] for k in keys]) for i in (1, 2, 3))
@@ -156,6 +157,7 @@ def main():
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--clean", type=int, default=0, help="this many seeds per generation run undisturbed; only they earn "
                     "the speed bonus, the disturbed ones just have to survive")
+    ap.add_argument("--pin", nargs="*", default=[], metavar="NAME=VALUE", help="hold these parameters fixed while tuning the rest")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
@@ -163,7 +165,8 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
+                                     [(k, float(v)) for k, v in (p.split("=") for p in a.pin)])
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]

@@ -169,3 +169,24 @@ def test_clean_rows_are_left_undisturbed():
     assert all((k[0] == 0).all() and (k[1:] != 0).any() for k in kicks.values())
     w = calm_worlds(np.random.default_rng(0), 3, 1.0, "euler", 2)
     assert w[0] is w[1] and w[2] is not w[0]
+
+
+def test_reference_loader_refuses_anything_but_arrays(tmp_path):
+    import io
+    import os
+    import pickle
+    import zipfile
+
+    from hl_humanoid.reference import load_arrays
+
+    class Evil:
+        def __reduce__(self):
+            return os.system, ("true",)
+
+    inner = io.BytesIO()
+    with zipfile.ZipFile(inner, "w") as z:
+        z.writestr("archive/data.pkl", pickle.dumps({"w": Evil()}))
+    with zipfile.ZipFile(tmp_path / "m.zip", "w") as z:
+        z.writestr("policy.pth", inner.getvalue())
+    with pytest.raises(pickle.UnpicklingError, match="refused"):
+        load_arrays(tmp_path / "m.zip")

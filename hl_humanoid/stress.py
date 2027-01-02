@@ -79,6 +79,14 @@ class NoisySensors:
         return self.policy.act(qpos, qvel + n(0, 5 * self.scale, qvel.shape), touch)
 
 
+class NoisyNetwork(NoisySensors):
+    def act_obs(self, obs, env):
+        obs, n = obs.copy(), self.rng.normal
+        obs[:22] += n(0, self.scale, 22)
+        obs[22:45] += n(0, 5 * self.scale, 23)
+        return self.policy.act_obs(obs, env)
+
+
 def pusher(cfg: dict, seed: int):
     """Changes the whole body's velocity at once every 3 s; None if the scenario has no shoves."""
     rng = np.random.default_rng(seed)
@@ -101,7 +109,7 @@ def run(job):
     cfg = ALL[scenario]
     env, policy = make(cfg), make_policy(policy_name)
     if "obs_noise" in cfg:
-        policy = NoisySensors(policy, cfg["obs_noise"], seed)
+        policy = (NoisyNetwork if hasattr(policy, "act_obs") else NoisySensors)(policy, cfg["obs_noise"], seed)
     ep = rollout(policy, seed, env, cfg.get("steps", 1000), pusher(cfg, seed))
     env.close()
     return ep
