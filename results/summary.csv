@@ -65,3 +65,7 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 63,2027-01-01T17:13:16+00:00,eval,scalar,mpc_probe,dev,2,5956.24,39.54,5916.7,5995.78,0,4.96,2000,49030971,,"full episodes, seeds 0-1: does a longer look-ahead or smaller residual stop the falls?"
 64,2027-01-01T17:28:54+00:00,eval,scalar,mpc,dev,20,6129.18,23.98,6091.19,6185.45,0,5.133,20000,49050971,,"tail 100 steps, 12 candidates; full dev split"
 65,2027-01-01T18:03:07+00:00,eval,recheck,mpc,holdout,50,6125.4,23.46,6047.91,6169.44,0,5.129,50000,49100971,,held-out seeds
+66,2027-01-02T04:25:19+00:00,search,structural,cpg_warpfb@step_b,dev,20,0.81,0.33,0.21,1.39,20,-0.943,61997,49162968,adopted,"walk goal v3, from cpg"
+67,2027-01-02T04:28:52+00:00,search,structural,cpg_warpfb@step_a,dev,20,2343.79,7.09,2334.97,2356.83,0,1.345,1708163,50871131,adopted,"walk goal v3 (step length, slip, lean), from cpg"
+68,2027-01-02T04:29:45+00:00,search,structural,cpg_warpfb@step_c,dev,20,2397.86,3.2,2387.51,2402.21,0,1.4,2148893,53020024,adopted,"walk goal v3, from cpg_balance slowed down"
+69,2027-01-02T04:29:49+00:00,search,structural,cpg_warpfb@step_d,dev,20,2402.68,16.62,2371.9,2421.84,0,1.404,2015908,55035932,adopted,"walk goal v3, from the old walk slowed down"

@@ -36,7 +36,7 @@ def objective(eps, goal: str, horizon: int = MAX_STEPS) -> float:
         # sliding, always keep a foot down, alternate feet, stay upright, do not shake
         vals = [e.steps / horizon * (1 + 4 * math.exp(-((e.speed - WALK_SPEED) / 0.5) ** 2)
                                      + 4 * min(max(e.step_length / STEP_LENGTH, 0), 1) - 2 * e.slip
-                                     - 3 * e.flight - 3 * e.repeats - 2 * e.effort - 2 * e.lean) for e in eps]
+                                     - 6 * e.flight - 3 * e.repeats - 2 * e.effort - 2 * e.lean) for e in eps]
     else:
         vals = [e.score for e in eps]
     return float(np.mean(vals) - 0.2 * np.std(vals))
