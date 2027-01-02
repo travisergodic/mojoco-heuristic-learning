@@ -20,8 +20,8 @@ def _work(job):
     return rollout(RacePolicy(knots, params, len(seeds), features), level, seeds, noise, steps)
 
 
-def fly(knots, params, features, level, seeds, noise, steps):
-    """World i flies knots[i], params[..][i] on scenario seeds[i]. Returns one merged Batch."""
+def run(job, jobs):
+    """Map over the shared worker pool, in order."""
     global _pool
     if _pool is None:
         old = {k: os.environ.get(k) for k in ENV}
@@ -29,6 +29,11 @@ def fly(knots, params, features, level, seeds, noise, steps):
         _pool = get_context("spawn").Pool(WORKERS)
         for k, v in old.items():
             os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+    return _pool.map(job, jobs, chunksize=1)
+
+
+def fly(knots, params, features, level, seeds, noise, steps):
+    """World i flies knots[i], params[..][i] on scenario seeds[i]. Returns one merged Batch."""
     n = len(seeds)
     size = -(-n // WORKERS)  # equal chunks (the last one padded) so nothing is recompiled
     take = lambda v, i: np.broadcast_to(v, (n,) + np.shape(v)[1:])[i] if np.ndim(v) else v
@@ -37,6 +42,6 @@ def fly(knots, params, features, level, seeds, noise, steps):
         i = np.minimum(np.arange(c, c + size), n - 1)
         jobs.append((knots[i], {k: take(v, i) for k, v in params.items()}, features, level,
                      np.asarray(seeds)[i], (noise + c) % (1 << 31), steps))
-    parts = _pool.map(_work, jobs, chunksize=1)
+    parts = run(_work, jobs)
     return type(parts[0])(*(np.concatenate([getattr(p, f) for p in parts])[:n]
                             for f in parts[0].__dataclass_fields__))

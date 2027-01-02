@@ -1,10 +1,11 @@
-"""Tune knots and gains together in the simulator with CMA-ES. Dev seeds only.
+"""Tune knots and gains together in the simulator with CMA-ES. Dev or train seeds only.
 
 python -m hl_race.search PLAN --save NAME [--gens 100] [--fail 6]
 
-An episode is worth its race time (plus a small cost for crossing gates off centre), or --fail plus 0.8 per missing gate if it crashed. --speed
-sets the trade between speed and reliability. Each generation draws fresh dev seeds and fresh process
-noise shared by all candidates; finalists are compared on every dev seed.
+An episode is worth its race time (plus a small cost for crossing gates off centre), or --fail plus
+0.8 per missing gate if it crashed. --speed sets the trade between speed and reliability. Each
+generation draws fresh seeds and fresh process noise shared by all candidates; finalists are
+compared on every seed of the split.
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ def value(b, fail, speed=1.0):
             + MARGIN * off)
 
 
-def search(plan, level, gens, pop, seeds_per, sigma, fail, speed=1.0, seed=0, budget=None, verbose=True):
+def search(plan, level, gens, pop, seeds_per, sigma, fail, speed=1.0, seed=0, budget=None, verbose=True, split="train"):
     k0 = np.array(plan["knots"])
     p0 = np.array([(DEFAULTS | plan["params"])[n] for n in SPACE])
     ps, pl, ph = (np.array([SPACE[n][i] for n in SPACE]) for i in (1, 2, 3))
@@ -56,7 +57,7 @@ def search(plan, level, gens, pop, seeds_per, sigma, fail, speed=1.0, seed=0, bu
     es = CMAES(nk + len(SPACE), pop, sigma, rng)
     steps, curve, hall, t0 = 0, [], [], time.time()
     for g in range(gens):
-        seeds = rng.choice(list(SPLITS["dev"]), seeds_per, replace=False)
+        seeds = rng.choice(list(SPLITS[split]), seeds_per, replace=False)
         xs = es.ask()
         b, v = fly(*decode(xs), seeds, int(rng.integers(1 << 30)))
         es.tell(xs, -v)
@@ -68,15 +69,15 @@ def search(plan, level, gens, pop, seeds_per, sigma, fail, speed=1.0, seed=0, bu
                   f"success={b.finished.mean():.2f} sigma={es.sigma:.3f}", flush=True)
         if budget and time.time() - t0 > budget:
             break
-    # finalists: start, CMA mean, late generation winners; every dev seed, same noise for all
+    # finalists: start, CMA mean, late generation winners; same seeds and noise for all
     late = [x for _, x in sorted(hall[-25:], key=lambda t: t[0])[:6]]
     k, p = decode(np.stack([np.zeros(nk + len(SPACE)), es.mean, *late]))
-    dev = list(SPLITS["dev"])
-    runs = [fly(k, p, dev, s) for s in (11, 12)]
+    every = list(SPLITS[split])
+    runs = [fly(k, p, every, s) for s in ((11, 12) if len(every) < 200 else (11,))]
     steps += sum(int(b.steps.sum()) for b, _ in runs)
     total = sum(v for _, v in runs) / len(runs)
     i = int(total.argmin())
-    again, v = fly(k[i:i + 1], p[i:i + 1], dev * 4, 13)  # fresh noise, so the pick is not flattered
+    again, v = fly(k[i:i + 1], p[i:i + 1], every * max(1, 256 // len(every)), 13)  # fresh noise, so the pick is not flattered
     return k[i], dict(zip(SPACE, p[i])), float(v[0]), again, steps, curve, i
 
 
@@ -85,6 +86,7 @@ def main():
     ap.add_argument("plan")
     ap.add_argument("--save", required=True)
     ap.add_argument("--level", type=int, default=2)
+    ap.add_argument("--split", choices=("dev", "train"), default="train")
     ap.add_argument("--gens", type=int, default=100)
     ap.add_argument("--pop", type=int, default=32)
     ap.add_argument("--seeds-per", type=int, default=12)
@@ -98,11 +100,11 @@ def main():
     a = ap.parse_args()
     plan = load(a.plan)
     k, p, v, b, steps, curve, pick = search(plan, a.level, a.gens, a.pop, a.seeds_per, a.sigma, a.fail,
-                                            a.speed, a.rng, a.minutes and a.minutes * 60)
+                                            a.speed, a.rng, a.minutes and a.minutes * 60, split=a.split)
     s = stats(b) | {"env_steps": steps + int(b.steps.sum())}
     save(a.save, k, p, plan["features"])
     print(a.save, "value", round(v, 4), "pick", pick, s)
-    ledger.append({"kind": "search", "change": a.change, "policy": a.save, "level": a.level, "split": "dev",
+    ledger.append({"kind": "search", "change": a.change, "policy": a.save, "level": a.level, "split": a.split,
                    **s, "objective": round(v, 4), "settings": vars(a), "curve": curve,
                    "params": {n: round(float(x), 5) for n, x in p.items()}, "knots": np.round(k, 4).tolist(),
                    "verdict": "start kept" if pick == 0 else "", "note": a.note})

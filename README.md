@@ -1,4 +1,11 @@
-# Heuristic Learning 走路模擬
+# Heuristic Learning：走路與無人機競速
+
+用程式碼策略解 MuJoCo 控制任務，不訓練神經網路，也不用梯度。兩個任務：
+
+- [雙足走路和跑步](#雙足走路)（`hl_walker/`）
+- [無人機競速](#無人機競速)（`hl_race/`）
+
+# 雙足走路
 
 在 Gymnasium `Walker2d-v5`（MuJoCo 雙足機器人）上，用**程式碼策略**走路和跑步：不訓練神經網路，也不用梯度。
 
@@ -60,3 +67,67 @@ python -m hl_walker.report                                         # 重畫曲�
 | 簡化與回歸測試 | 移除無效機制；`tests/` |
 
 迭代過程與失敗方向見 [docs/iteration_notes.md](docs/iteration_notes.md)。
+
+# 無人機競速
+
+在慕尼黑工業大學的 [lsy_drone_racing](https://github.com/learnsyslab/lsy_drone_racing)（Crazyflie 穿越 4 道門，共過門 5 次）上，用同一套方法飛 level 2。level 2 是課程競賽用的難度：門和柱子隨機偏移，飛到 0.7 m 內才看得到真實位置，機身重量也會變。
+
+## 結果
+
+| 計畫 | 場景 | 成功率 | 平均時間 |
+| --- | --- | ---: | ---: |
+| `race3`（快） | level 2，audit 200 局 | 76.5% | 4.48 s |
+| `race3` | level 2，官方 `sim.py` 100 局 | 77% | 4.51 s |
+| `safe3`（穩） | level 2，audit 200 局 | 79.5% | 4.74 s |
+| `safe3` | level 2，官方 `sim.py` 100 局 | 82% | 4.72 s |
+| `race3` | level 0、1，各 64 局 | 100% | 4.43、4.41 s |
+| 線上規劃＋`safe3` 的控制參數 | level 3（隨機賽道），holdout 200 局 | 63% | 6.30 s |
+
+時間只計成功的局，和官方計分相同。audit 是調參從未用過的種子，全程只用一次。
+
+官方排行榜（2026-12-09 版）以 20 局計分，成功率至少 50%。當時第 1 名是 3.34 s／80%，第 7 名 4.29 s／65%，第 8 名 4.58 s／50%。`race3` 的 4.5 s 落在第 7、8 名之間，**離前三名還有 0.6 秒以上**。種子和局數不同，也沒有實際提交，只能看量級。
+
+影片（半速）：[race.mp4](results/race/race.mp4)
+
+![各版本的時間與成功率](results/race/progress.png)
+
+## 使用
+
+它需要較舊的 MuJoCo（< 3.11），請另開虛擬環境。
+
+```bash
+pip install -e '.[race,test]'
+pytest tests/test_race.py
+python -m hl_race.evaluate race3 --split audit --no-log      # 重現分數
+python -m hl_race.diagnose race3                             # 在哪裡、撞到什麼
+MUJOCO_GL=egl python -m hl_race.diagnose race3 --video race.mp4 --seed 3
+python -m hl_race.search race3 --save new --minutes 15       # 調參
+python -m hl_race.online safe3 --no-log                      # level 3
+python -m hl_race.official race3 --repo PATH_TO_lsy_drone_racing   # 官方 sim.py
+```
+
+要在官方專案裡使用，把 `hl_race/controller.py` 設為控制器，並設定 `env.control_mode = "state"`。
+
+## 策略怎麼飛
+
+計畫是每次過門一個節點（時間、位置、速度、加速度），寫在**門自己的座標系**裡，門移動時節點就跟著走。每步做四件事，只用公開觀測：
+
+1. 依目前已知的門位置，用五次多項式把參考軌跡接到下一個節點
+2. 軌跡太靠近柱子或門框時，平滑地繞開
+3. 機身落後或偏重時，放慢參考軌跡的時鐘
+4. 算出需要的推力方向和角速度，同時在線估計實際推重比
+
+節點的初稿由質點模型規劃，再和控制參數一起在模擬器裡用 CMA-ES 調整。
+
+## 對應他的設計
+
+| 他的做法 | 這裡 |
+| --- | --- |
+| 先探測環境再寫策略 | 量出姿態反應、推力上限、看門距離，決定改用 `state` 模式 |
+| 先看失敗模式再改結構 | `diagnose.py`：撞到什麼、第幾道門、當時機身重量 |
+| 結構改動和調參分開 | 帳本的 `change` 欄位；轉正機頭另跑同預算對照組，無效就移除 |
+| 種子分開 | dev／train 調參，holdout 抓到過擬合（81% → 69%），最後以 audit 定案 |
+| 失敗也留下 | `results/race/trials.jsonl`，包括官方腳本的 0/20 |
+| 簡化與回歸測試 | 逐項關掉的消融、`tests/test_race.py` |
+
+迭代過程、失敗方向和消融數字見 [docs/race_iteration_notes.md](docs/race_iteration_notes.md)。`hl_race/levels/` 的設定檔來自 lsy_drone_racing（MIT）。

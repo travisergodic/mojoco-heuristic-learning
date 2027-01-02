@@ -19,7 +19,7 @@ class HeuristicRaceController(Controller):
     def __init__(self, obs, info, config):
         super().__init__(obs, info, config)
         assert config.env.freq == 50 and config.env.control_mode == "state"
-        plan = load(os.environ.get("HL_RACE_PLAN", "race"))
+        plan = load(os.environ.get("HL_RACE_PLAN", "race3"))
         self.policy = RacePolicy(plan["knots"], plan["params"], 1, plan.get("features", ALL))
         self.policy.reset(self._batch(obs))
 
@@ -29,3 +29,6 @@ class HeuristicRaceController(Controller):
 
     def compute_control(self, obs, info=None):
         return self.policy.act(self._batch(obs))[0].astype(np.float32)
+
+    def step_callback(self, action, obs, reward, terminated, truncated, info):
+        return False  # the base class returns True, which ends the episode after one step

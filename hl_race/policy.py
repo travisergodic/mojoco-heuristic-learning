@@ -23,7 +23,7 @@ ONBOARD_MASS = 0.0393              # the firmware controller's own (wrong) mass
 ONBOARD_THRUST = 132000 * 0.8 / 65535  # its thrust -> PWM -> thrust rescaling
 # name: (default, search sigma, low, high)
 SPACE = {
-    "kp": (12.0, 3.0, 2.0, 40.0),        # 1/s^2, horizontal
+    "kp": (12.0, 3.0, 2.0, 80.0),        # 1/s^2, horizontal
     "kd": (6.0, 1.0, 1.0, 14.0),         # 1/s
     "kpz": (16.0, 4.0, 2.0, 50.0),
     "kdz": (7.0, 1.5, 1.0, 16.0),
@@ -41,11 +41,11 @@ SPACE = {
     "lift": (14.0, 1.0, 10.5, 18.0),     # m/s^2, thrust while still on the ground
     "tilt": (1.15, 0.05, 0.7, 1.45),     # rad, largest commanded tilt
     "clock": (1.5, 0.5, 0.0, 6.0),       # 1/m, how much the reference slows per metre of lag
+    "heavy": (0.5, 0.2, 0.0, 2.0),       # how much a low thrust-per-mass estimate slows the reference
     "relax": (0.8, 0.2, 0.0, 1.5),       # 0 re-joins the old crossing velocity, 1 is least effort
-    "turn": (2.0, 0.4, 0.3, 8.0),       # rad/s, yaw rate used to square up to the next gate
-    "pace": (1.0, 0.02, 0.8, 1.5),       # stretches the plan in time
+    "pace": (1.0, 0.04, 0.8, 1.5),       # stretches the plan in time
 }
-ALL = ("replan", "poles", "adapt", "rates", "liftoff", "clock", "relax", "yaw")
+ALL = ("replan", "poles", "adapt", "rates", "liftoff", "clock", "relax", "frames", "scale")
 DEFAULTS = {k: v[0] for k, v in SPACE.items()}
 
 
@@ -56,7 +56,7 @@ class RacePolicy:
     adapt: thrust-per-mass estimator                 rates: command body rates, not only attitude
     liftoff: go straight up first                    clock: reference waits for a drone that lags
     relax: late gate corrections may change the crossing velocity
-    yaw: square up to the next gate
+    frames: detours also around gate posts          scale: a heavy drone's slower clock also scales v, a
     """
 
     def __init__(self, knots, params=None, n=1, features=ALL):
@@ -79,11 +79,10 @@ class RacePolicy:
         self.seen = self.states[:, :, 0].copy()     # knot positions the relaxation is relative to
         self.dv = np.zeros_like(self.seen)
         self.lag = np.zeros(n)
-        self.detour = np.zeros(obs["obstacles_pos"].shape[:2] + (2,))
+        self.detour = np.zeros(self._things(obs)[0].shape)
         self.gain = np.ones(n)           # true specific thrust / commanded specific thrust
         self.cmd = np.zeros(n)           # commanded specific thrust after the motor lag
         self.last_v = None
-        self.yaw, self.yaw_rate = np.zeros(n), np.zeros(n)
         self.wait = self.p["hold"].copy()
         self.ticks, self.flying = 0, np.zeros(n, bool)
 
@@ -133,7 +132,15 @@ class RacePolicy:
         # advance the (unbent) reference; its clock only starts after the rotors have spun up
         go = np.clip(DT - self.wait, 0, DT)
         if "clock" in self.features:
-            go = go * np.clip(1 - self.p["clock"] * self.lag, 0.5, 1.1)
+            weak = np.minimum(self.gain - 1, 0) * self.p["heavy"]
+            rate = np.clip(1 - self.p["clock"] * self.lag + weak, 0.5, 1.1)
+            go = go * rate
+            if "scale" in self.features:
+                # only for weight: scaling by the lag term as well feeds the lag back into itself
+                r = (1 + weak)[:, None]
+                now = np.stack([now[:, 0], now[:, 1] * r, now[:, 2] * r * r], 1)
+                pre, pre_z = (np.stack([q[:, 0], q[:, 1] * r, q[:, 2] * r * r], 1) for q in (pre, pre_z))
+                self._jerk = self._jerk * r**3
         self.wait = np.maximum(self.wait - DT, 0)
         if "liftoff" in self.features:  # a heavy drone leaves the ground later
             self.ticks += 1
@@ -147,20 +154,37 @@ class RacePolicy:
         self.left = np.where(over, self.left + dts[w, nxt], self.left)
         return self._track(now, pre, pre_z, obs)
 
+    def _things(self, obs):
+        """Upright things to keep clear of: (xy, extra radius, lowest z, highest z) per world."""
+        poles = obs["obstacles_pos"]
+        xy, r = poles[..., :2], np.zeros(poles.shape[:2])
+        low, high = r - 1, poles[..., 2] + 0.1
+        if "frames" in self.features:  # both side posts and the stand of every gate
+            g, rot = obs["gates_pos"], rotmat(obs["gates_quat"])
+            side = 0.28 * rot[..., :2, 1]
+            one = np.ones(g.shape[:2])
+            xy = np.concatenate([xy, g[..., :2] + side, g[..., :2] - side, g[..., :2]], 1)
+            r = np.concatenate([r, 0.065 * one, 0.065 * one, 0.035 * one], 1)
+            z = g[..., 2]
+            low = np.concatenate([low, z - 0.4, z - 0.4, one - 2], 1)
+            high = np.concatenate([high, z + 0.4, z + 0.4, z - 0.34], 1)
+        return xy, r, low, high
+
     def _plan_detours(self, c0, c1, dt1, obs):
-        """How far each pole must push the path sideways, from the closest approach still ahead."""
+        """How far each thing must push the path sideways, from the closest approach still ahead."""
         m = 12
         u = (np.arange(m) + 0.5) / m
         pts = np.concatenate([poly(c0[:, None], u * self.left[:, None])[:, :, 0],
                               poly(c1[:, None], u * dt1[:, None])[:, :, 0]], 1)
-        d = pts[:, None, :, :2] - obs["obstacles_pos"][:, :, None, :2]   # world, pole, sample
-        dist = np.linalg.norm(d, axis=-1)
+        self.xy, r, low, high = self._things(obs)
+        d = pts[:, None, :, :2] - self.xy[:, :, None]   # world, thing, sample
+        z = pts[:, None, :, 2]
+        dist = np.linalg.norm(d, axis=-1) + 9 * ((z < low[..., None]) | (z > high[..., None]))
         i = dist.argmin(-1)[..., None]
         near = np.take_along_axis(dist, i, -1)
         away = np.take_along_axis(d, i[..., None], 2)[:, :, 0] / np.maximum(near, 1e-3)
-        under = np.take_along_axis(pts[:, None, :, 2] + 0 * dist, i, -1) < obs["obstacles_pos"][..., 2:] + 0.1
-        want = np.maximum(self.p["pole_r"][:, None, None] - near, 0) * under * away
-        # a pole already behind us keeps its detour until it has faded with distance
+        want = np.maximum(self.p["pole_r"][:, None, None] + r[..., None] - near, 0) * away
+        # something already behind us keeps its detour until it has faded with distance
         ahead = i > 0
         step = np.clip(DT / self.p["pole_t"], 0, 1)[:, None, None]
         self.detour += ahead * step * (want - self.detour)
@@ -170,10 +194,10 @@ class RacePolicy:
         s = at(t)
         if "poles" not in self.features or not (np.abs(self.detour) > 1e-4).any():
             return s
-        poles, size = obs["obstacles_pos"][..., :2], self.p["pole_w"][:, None]
+        size = self.p["pole_w"][:, None]
 
         def push(p):
-            x = ((p[:, None, :2] - poles) ** 2).sum(-1) / size**2
+            x = ((p[:, None, :2] - self.xy) ** 2).sum(-1) / size**2
             return (np.maximum(1 - x / 6, 0) ** 3)[..., None] * self.detour   # smooth, compact
 
         a, b, c = (push(at(t + k)[:, 0]).sum(1) for k in (-h, 0, h))
@@ -213,11 +237,8 @@ class RacePolicy:
         room = np.minimum(room, f[:, 2] * np.tan(p["tilt"]))
         f[:, :2] *= np.minimum(1, room / np.maximum(hor, 1e-6))[:, None]
 
-        if "yaw" in self.features:
-            self._turn(obs)
         z = f / np.linalg.norm(f, axis=-1, keepdims=True)
-        yaw_axis = np.stack([np.cos(self.yaw), np.sin(self.yaw), np.zeros(self.n)], -1)
-        y = np.cross(z, yaw_axis)
+        y = np.cross(z, [1.0, 0, 0])  # the nose keeps pointing along x
         y /= np.linalg.norm(y, axis=-1, keepdims=True)
         want = np.stack([np.cross(y, z), y, z], -1)
         spec = np.clip((f * zb).sum(-1), 2.0, fmax) / self.gain
@@ -231,25 +252,13 @@ class RacePolicy:
             # turn rate of the planned thrust direction
             f0 = pre[:, 2] + [0, 0, G]
             spin = np.cross(f0, self._jerk) / (f0**2).sum(-1, keepdims=True)
-            # Yaw has little authority and steals thrust when it saturates: ramp it, feed the rate.
+            # yaw is left alone: it has little authority and steals thrust when it saturates
             rates = p["katt"][:, None] * err * [1, 1, 0]
             rates += p["spin"][:, None] * np.einsum("nji,nj->ni", rot, spin) * [1, 1, 0]
-            rates += self.yaw_rate[:, None] * rot[:, 2]
             rates = np.clip(rates, -9, 9)
         # The on-board controller turns a full-state command into thrust direction, thrust along the
         # body axis and body rates. Sending the current pos/vel switches its own position loop off.
         scale = thrust / np.maximum((z * zb).sum(-1), 0.2) / (ONBOARD_MASS * ONBOARD_THRUST)
         acc_cmd = z * scale[:, None] - [0, 0, G]
-        quat = np.stack([0 * self.yaw, 0 * self.yaw, np.sin(self.yaw / 2), np.cos(self.yaw / 2)], -1)
+        quat = np.tile([0.0, 0, 0, 1], (self.n, 1))
         return np.concatenate([pos, vel, acc_cmd, quat, rates], -1)
-
-    def _turn(self, obs):
-        """Square up to the next gate: the collision box is 40 % wider on its diagonal."""
-        w, rate = np.arange(self.n), self.p["turn"]
-        g = obs["gate_sequence"][w, np.minimum(self.k, self.knots.shape[1] - 1)].astype(int)
-        gx = rotmat(obs["gates_quat"][w, g])[..., 0]
-        want = np.arctan2(gx[:, 1], gx[:, 0])
-        d = (want - self.yaw + np.pi / 4) % (np.pi / 2) - np.pi / 4
-        goal = np.clip(d / 0.1, -rate, rate) * (self.wait <= 0)
-        self.yaw_rate += np.clip(goal - self.yaw_rate, -20 * DT, 20 * DT)
-        self.yaw = self.yaw + self.yaw_rate * DT

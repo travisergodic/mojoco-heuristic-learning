@@ -27,8 +27,8 @@ LEVELS = Path(__file__).parent / "levels"  # unmodified copies of the upstream c
 CACHE = Path.home() / ".cache" / "hl_race"
 FREQ = 50
 MAX_STEPS = 1500
-# Search may only touch "dev". The other splits are for reporting.
-SPLITS = {"dev": range(0, 64), "holdout": range(1000, 1200), "audit": range(2000, 2200)}
+# Search may only touch "dev" and "train"; "train" was added after 64 dev seeds turned out to overfit.
+SPLITS = {"dev": range(0, 64), "train": range(3000, 3512), "holdout": range(1000, 1200), "audit": range(2000, 2200)}
 # Everything the official reset randomises, as paths into EnvData.
 FIELDS = ("gates_pos", "gates_quat", "obstacles_pos", "nominal_gates_pos", "nominal_gates_quat",
           "nominal_obstacles_pos")

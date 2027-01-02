@@ -1,4 +1,4 @@
-"""The racing experiments' own ledger; format and dev-only rule come from hl_walker.ledger."""
+"""The racing experiments' own ledger; format and the rule on search seeds come from hl_walker.ledger."""
 
 from __future__ import annotations
 
@@ -16,6 +16,6 @@ def read():
 
 
 def append(entry: dict) -> dict:
-    entry = base.append(entry, LEDGER)
+    entry = base.append(entry, LEDGER, ("dev", "train"))
     base.write_summary(LEDGER, SUMMARY, COLUMNS)
     return entry

@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--level", type=int, default=2)
     ap.add_argument("--runs", type=int, default=20)
     ap.add_argument("--seed", type=int, default=5000)
+    ap.add_argument("--note", default="")
     ap.add_argument("--no-log", action="store_true")
     a = ap.parse_args()
     os.environ["HL_RACE_PLAN"] = a.plan
@@ -34,7 +35,6 @@ def main():
     from . import ledger
 
     text = (a.repo / "config" / f"level{a.level}.toml").read_text()
-    text = text.replace('control_mode = "state"', 'control_mode = "state"  # the one setting we rely on')
     assert "seed = -1" in text and 'control_mode = "state"' in text
     slow = []
     handler = logging.Handler()
@@ -54,7 +54,7 @@ def main():
     if not a.no_log:
         ledger.append({"kind": "eval", "change": "recheck", "policy": a.plan, "level": a.level,
                        "split": f"official-{a.seed}", **s, "env_steps": 0, "late_steps": len(slow),
-                       "verdict": "", "note": "upstream scripts/sim.py; env steps not counted"})
+                       "verdict": "", "note": "upstream scripts/sim.py; env steps not counted. " + a.note})
 
 
 if __name__ == "__main__":
