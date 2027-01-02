@@ -54,3 +54,9 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 52,2027-01-02T11:39:35+00:00,search,scalar,runner@fast,dev,20,6563.04,2864.43,1941.66,9856.54,13,3.782,55807063,2537158925,adopted,speed phase: short mid-run segments
 53,2027-01-02T12:05:45+00:00,search,scalar,runner@firm,dev,20,8481.78,2151.87,2449.27,9751.15,6,4.047,48876574,2586035499,adopted,"firm up at 5 m/s: no reward above it, light shoves"
 54,2027-01-02T12:37:19+00:00,search,scalar,runner@solid,dev,20,9093.05,45.52,8956.41,9137.09,0,3.775,47994363,2634029862,adopted,margin: random worlds and shoves at 5 m/s
+55,2027-01-02T12:48:24+00:00,search,scalar,phased@ps1,dev,20,8279.87,2227.85,2757.05,9639.31,5,3.938,14201388,2648231250,adopted,cycle 1 speed
+56,2027-01-02T12:59:00+00:00,search,scalar,phased@pf1,dev,20,9418.32,40.95,9342.47,9512.26,0,4.07,20059075,2668290325,adopted,cycle 1 firm
+57,2027-01-02T13:07:57+00:00,search,scalar,phased@ps2,dev,20,7186.85,3095.67,2196.19,9682.08,8,3.744,14754495,2683044820,adopted,cycle 2 speed
+58,2027-01-02T13:18:33+00:00,search,scalar,phased@pf2,dev,20,9371.36,35.86,9306.0,9457.18,0,4.035,22750758,2705795578,adopted,cycle 2 firm
+59,2027-01-02T13:27:33+00:00,search,scalar,phased@ps3,dev,20,9297.08,1178.27,5695.09,9831.49,3,4.245,16566390,2722361968,adopted,cycle 3 speed
+60,2027-01-02T13:38:07+00:00,search,scalar,phased@pf3,dev,20,9232.96,1487.19,2752.57,9619.2,1,4.124,20043825,2742405793,adopted,cycle 3 firm
