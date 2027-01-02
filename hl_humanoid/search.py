@@ -184,6 +184,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         print("finalists undisturbed speed", (dist / steps / DT).reshape(len(final), -1)[:, :quiet].mean(1).round(2), flush=True)
     print("finalists: falls", (steps < 1000).reshape(len(final), -1).sum(1), "speed",
           (dist / steps / DT).reshape(len(final), -1).mean(1).round(2), flush=True)
+    if rolling:  # the averaged parameters have repeatedly been steadier than any single lucky candidate
+        return final[:1], sim.env_steps + exact.env_steps, curve, hard
     score += shaped(steps, dist, forward, speed)
     order = np.argsort([-robust(s) for s in score.reshape(len(final), -1)])
     return [final[i] for i in order[:3]], sim.env_steps + exact.env_steps, curve, hard

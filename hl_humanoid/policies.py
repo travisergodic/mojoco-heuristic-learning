@@ -14,6 +14,7 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     gear_*                         when to blend from the slow starting gait into the fast one
     care_*                         early signs of trouble that lower the top gear for a while
     la_*                           launch: extra pose and feedback that fade out in the first 0.9 s
+    ph_*                           feedback whose strength varies over the stride
     sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
 """
@@ -40,7 +41,8 @@ LA_SAG, LA_LAT = ["la_bias", "la_pitch", "la_wpitch", "la_vx"], ["la_roll", "la_
 HARM3 = ["sin3", "cos3"]
 DANGER = ["fast", "lean", "low"]  # one-sided: zero unless a threshold is crossed
 BRAKE = [f"{d}{w}" for d in DANGER for w in ("", "_sin1", "_cos1")]
-TERMS += LA_SAG + LA_LAT + HARM3 + BRAKE
+PH_SAG, PH_LAT = ([f"ph_{k}_{w}" for k in g for w in ("sin", "cos")] for g in (SAG, LAT))
+TERMS += LA_SAG + LA_LAT + HARM3 + BRAKE + PH_SAG + PH_LAT
 LAUNCH_STEPS = 60
 T = {k: i for i, k in enumerate(TERMS)}
 LEG = ["hip_x", "hip_z", "hip_y", "knee"]
@@ -140,7 +142,9 @@ class Gait:
                                        fade, fade * sag, fade * side * lat[:, :3],
                                        np.sin(3 * ph)[:, None], np.cos(3 * ph)[:, None],
                                        *(self.danger[:, i:i + 1] * np.concatenate([one, wave[:, :2]], 1)
-                                         for i in range(3))], 1))
+                                         for i in range(3)),
+                                       *((fb[:, i:i + 1] - (V_REF if i == 2 else 0.0)) * wave[:, :2]
+                                         for i in range(fb.shape[1]))], 1))
         return out
 
     def leg_phase(self, leg):
@@ -353,7 +357,20 @@ class Runner(Cautious):
                                "sh2.bias": (-0.6, 0.1, -2, 2), "elbow.bias": (0.36, 0.1, -2, 2)})
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner)}
+def _phased(joints, group):
+    return {f"{j}.ph_{k}_{w}": (0.0, FB_SIGMA[k], -4.0, 4.0) for j in joints for k in group for w in ("sin", "cos")}
+
+
+class Phased(Runner):
+    """+ balance feedback that varies over the stride (stance, push-off and swing need different corrections),
+    and a richer stride shape: third harmonic for the legs, second for the trunk and hip rotation."""
+
+    name = "phased"
+    SPACE = (Runner.SPACE | _phased(["hip_y", "knee", "abd_y"], SAG) | _phased(["hip_x", "hip_z", "abd_x", "abd_z"], LAT)
+             | _wave(["hip_y", "knee", "hip_x"], HARM3, 0.05) | _wave(["hip_z", "abd_x", "abd_z"], HARM2, 0.05))
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner, Phased)}
 
 
 def load_config(name: str) -> dict:
