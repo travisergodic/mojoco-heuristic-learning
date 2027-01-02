@@ -246,3 +246,13 @@ def test_long_steps_cost_score_only_when_limited():
     free, loose, tight = go(0.0), go(5.0), go(0.8)
     assert free[0] == loose[0] and (free[1:] == tight[1:] or np.allclose(free[2], tight[2]))
     assert tight[0] < free[0] - 100
+
+
+def test_bent_waist_costs_score_only_when_limited():
+    from hl_humanoid.policies import Dash
+
+    st, run = start_states([0]), load_config("dash@1")
+    go = lambda limit: simulate(Dash([run]), st, BatchSim(1), 400, waist_max=limit)
+    free, loose, tight = go(0.0), go(2.0), go(0.2)
+    assert free[0] == loose[0] and free[2] == tight[2]  # the limit changes the score, never the motion
+    assert tight[0] < free[0] - 100

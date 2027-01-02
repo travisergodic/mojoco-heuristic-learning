@@ -160,6 +160,7 @@ def posture_cost(state: np.ndarray, hands: np.ndarray, heading: np.ndarray) -> n
             + 5 * over(np.abs(hands[:, :, 1]).max(1), 0.40) + 5 * over(hands[:, :, 2].max(1), 0.0))
 
 
+WAIST = 9  # column of abdomen_y (forward bend) in a state row: time, then qpos
 MEMORY = ("phase", "down", "age", "avg", "avg_z", "danger", "gear", "care", "v_last")  # a policy's running state
 
 
@@ -198,12 +199,14 @@ def warm_up(policy, states, sim, times, every: int = 30, before_fall: int = 150)
 
 def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
              assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None,
-             look: float = 0.0, warm: tuple | None = None, step_max: float = 0.0):
+             look: float = 0.0, warm: tuple | None = None, step_max: float = 0.0, waist_max: float = 0.0):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
     look > 0 subtracts that much posture cost from the score (training only).
     step_max > 0 makes every step longer than that many metres cost score (training only): quick feet,
     not long strides. It is measured between touchdowns, so no clock parameter can get around it.
+    waist_max > 0 does the same for the forward bend of the waist, averaged over about a stride: a waist
+    that leans on its end stop can neither swing with the legs nor catch the body.
     warm = (touch, memory) lets the policy take over in mid-run; distance then counts from there.
     worlds optionally gives every row its own model.
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
@@ -222,6 +225,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         heading = policy.avg[:, 4].copy()
     sim.step_sum, sim.step_count = np.zeros(n), np.zeros(n)  # total length and number of steps per row
     last_x, last_t = np.full(n, np.nan), np.zeros(n, int)  # where and when a foot last touched down
+    bend, sim.bend_sum = state[:, WAIST].copy(), np.zeros(n)
     for t in range(1, horizon + 1):
         if kicks and t in kicks:
             push(state, kicks[t][idx])
@@ -241,6 +245,10 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
             sim.step_count[rows] += np.isfinite(length)
             score[rows] -= 500 * np.maximum(0.0, np.nan_to_num(length - step_max))
             last_x[rows], last_t[rows] = state[hit, 1], t
+        if waist_max:
+            bend[idx] += 0.05 * (state[:, WAIST] - bend[idx])
+            sim.bend_sum[idx] += bend[idx]
+            score[idx] -= 20 * np.maximum(0.0, bend[idx] - waist_max)
         if look:
             w, x, y, z = state[:, 4:8].T
             yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
