@@ -1,3 +1,4 @@
 __pycache__/
 .pytest_cache/
 .venv/
+hl_humanoid/configs/*.part.json

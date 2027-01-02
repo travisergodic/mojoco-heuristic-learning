@@ -45,3 +45,9 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 43,2027-01-02T09:25:50+00:00,search,structural,brake@f2.3,dev,20,759.37,215.37,478.0,1204.97,20,1.448,41832066,2306796527,adopted,"cadence scan, pinned at 2.3 Hz, natural posture, harness fades only above 5 m/s"
 44,2027-01-02T10:07:32+00:00,search,structural,stride@natural,dev,20,7929.32,10.78,7903.6,7949.16,0,2.803,65115028,2371911555,adopted,final3 with a natural arm swing
 45,2027-01-02T10:11:34+00:00,search,scalar,brake@f27b,dev,20,514.18,246.15,209.83,998.3,20,1.497,70090686,2442002241,adopted,continue at free cadence
+46,2027-01-02T10:59:32+00:00,search,scalar,runner@r2,dev,20,8008.28,1862.13,3612.08,9194.97,6,3.633,7017924,2449020165,adopted,
+47,2027-01-02T10:59:46+00:00,search,scalar,runner@r1,dev,20,8095.79,174.1,7978.83,8790.34,0,2.932,7030142,2456050307,adopted,
+48,2027-01-02T11:06:16+00:00,search,scalar,runner@s1,dev,20,6348.93,2312.73,2882.57,9245.82,14,3.478,6197052,2462247359,adopted,"speed phase: short mid-run segments, no disturbance"
+49,2027-01-02T11:06:17+00:00,search,scalar,runner@s2,dev,20,8019.05,1781.7,3683.37,9315.65,9,3.707,6141617,2468388976,adopted,"speed phase: short mid-run segments, no disturbance"
+50,2027-01-02T11:12:34+00:00,search,scalar,runner@u1,dev,20,6928.13,2333.53,3351.94,9354.88,11,3.651,6533917,2474922893,adopted,"speed phase: short mid-run segments, no disturbance"
+51,2027-01-02T11:12:34+00:00,search,scalar,runner@u2,dev,20,7237.17,2374.27,2970.13,9432.29,10,3.636,6428969,2481351862,adopted,"speed phase: short mid-run segments, no disturbance"

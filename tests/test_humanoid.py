@@ -202,3 +202,37 @@ def test_posture_cost_is_training_only_and_zero_when_upright():
     run = lambda look: simulate(Harmonic([{}]), st, BatchSim(1), 30, look=look)
     (a, n, d), (b, n2, d2) = run(0.0), run(1.0)
     assert n == n2 and d == d2 and b <= a
+
+
+def test_taking_over_mid_run_continues_the_same_episode():
+    from hl_humanoid.policies import Runner
+    from hl_humanoid.sim import healthy, warm_up
+
+    c, st = load_config("runner@1"), start_states([0, 1])
+    sim = BatchSim(1)
+    full = simulate(Runner([c] * 2), st, sim, 160)
+    mid, touch, memory, fell = warm_up(Runner([c] * 2), st, sim, [120, 120])
+    assert not fell.any()
+    assert healthy(mid).all()
+    score, steps, dist = simulate(Runner([c] * 2), mid, sim, 40, warm=(touch, memory))
+    assert (steps == 40).all() and np.allclose(mid[:, 1] + dist, full[2], atol=2e-3)
+
+
+def test_sep_cma_finds_a_badly_scaled_optimum():
+    from hl_humanoid.search import SepCMAES
+
+    n = 40
+    es, scale = SepCMAES(n, 16, 0.5, np.random.default_rng(0)), np.logspace(0, 3, n)
+    for _ in range(700):
+        xs = es.ask()
+        es.tell(xs, [-(scale * (x - 1) ** 2).sum() for x in xs])
+    assert np.abs(es.mean - 1).max() < 0.05
+
+
+def test_warm_up_practises_the_moments_before_a_fall():
+    from hl_humanoid.policies import Runner
+    from hl_humanoid.sim import warm_up
+
+    good, bad = load_config("runner@1"), load_config("runner@1") | {"freq": 0.5}
+    mid, _, memory, fell = warm_up(Runner([good, bad]), start_states([0, 0]), BatchSim(1), [600, 600])
+    assert fell.tolist() == [False, True] and memory["age"][0] == 600 and memory["age"][1] < 600

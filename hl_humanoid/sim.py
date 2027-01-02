@@ -160,12 +160,49 @@ def posture_cost(state: np.ndarray, hands: np.ndarray, heading: np.ndarray) -> n
             + 5 * over(np.abs(hands[:, :, 1]).max(1), 0.40) + 5 * over(hands[:, :, 2].max(1), 0.0))
 
 
+MEMORY = ("phase", "down", "age", "avg", "avg_z", "danger", "gear", "care", "v_last")  # a policy's running state
+
+
+def warm_up(policy, states, sim, times, every: int = 30, before_fall: int = 150):
+    """Mid-run starting points: row i is snapshotted at step times[i], or, if it falls before that,
+    about `before_fall` steps ahead of its fall, so that short segments practise what goes wrong.
+    Returns (states, touch, memory, fell)."""
+    n, times = len(states), np.asarray(times) // every * every
+    idx, state, touch = np.arange(n), states.copy(), np.zeros((n, 2))
+    fell_at = np.full(n, -1)
+    policy.reset()
+    memory = lambda i: {k: getattr(policy, k)[i].copy() for k in MEMORY if getattr(policy, k, None) is not None}
+    history: list[dict] = [{} for _ in range(n)]
+    for t in range(int(times.max()) + 1):
+        if t % every == 0 and t:
+            for i, row in enumerate(idx):
+                history[row][t] = (state[i].copy(), touch[i].copy(), memory(i))
+        state, touch, _ = sim.step(state, policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch))
+        alive = healthy(state) & (times[idx] >= t)
+        if not alive.all():
+            fell_at[idx[~healthy(state)]] = t
+            idx, state, touch = idx[alive], state[alive], touch[alive]
+            policy.keep(alive)
+            if not len(idx):
+                break
+    picks = []
+    for i in range(n):
+        want = times[i] if fell_at[i] < 0 else max(every, fell_at[i] - before_fall)
+        if history[i]:
+            picks.append(history[i][min(history[i], key=lambda t: abs(t - want))])
+    if not picks:
+        return None
+    return (np.stack([p[0] for p in picks]), np.stack([p[1] for p in picks]),
+            {k: np.stack([p[2][k] for p in picks]) for k in picks[0][2]}, fell_at >= 0)
+
+
 def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
              assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None,
-             look: float = 0.0):
+             look: float = 0.0, warm: tuple | None = None):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
     look > 0 subtracts that much posture cost from the score (training only).
+    warm = (touch, memory) lets the policy take over in mid-run; distance then counts from there.
     worlds optionally gives every row its own model.
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
     n = len(states)
@@ -173,7 +210,14 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
     idx, state, touch = np.arange(n), states.copy(), np.zeros((n, 2))
     com = sim.com(state)
     policy.reset()
-    heading = np.zeros(n)  # one-second average of yaw
+    heading, x0 = np.zeros(n), np.zeros(n)  # heading: one-second average of yaw
+    if warm:
+        touch, x0 = warm[0].copy(), states[:, 1].copy()
+        for k, v in warm[1].items():
+            setattr(policy, k, v.copy())
+        if hasattr(policy, "blend"):
+            policy.blend()
+        heading = policy.avg[:, 4].copy()
     for t in range(1, horizon + 1):
         if kicks and t in kicks:
             push(state, kicks[t][idx])
@@ -189,7 +233,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
             yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))
             heading[idx] += 0.015 * (yaw - heading[idx])
             score[idx] -= look * posture_cost(state, sim.hands, heading[idx])
-        steps[idx], dist[idx], com = t, state[:, 1], com1
+        steps[idx], dist[idx], com = t, state[:, 1] - x0[idx], com1
         alive = healthy(state)
         if not alive.all():
             idx, state, touch, com = idx[alive], state[alive], touch[alive], com[alive]

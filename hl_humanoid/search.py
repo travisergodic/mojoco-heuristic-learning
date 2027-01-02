@@ -19,7 +19,38 @@ from hl_walker.search import CMAES
 from .envs import SPLITS
 from .evaluate import evaluate, record, stats
 from .policies import CONFIG_DIR, POLICIES, load_config
-from .sim import DT, BatchSim, random_worlds, simulate, start_states
+from .sim import DT, BatchSim, random_worlds, simulate, start_states, warm_up
+
+
+class SepCMAES(CMAES):
+    """CMA-ES with a diagonal covariance: learns step sizes (n+2)/3 times faster, which is what matters
+    with ~200 parameters and a few hundred generations."""
+
+    def __init__(self, n, pop, sigma, rng):
+        super().__init__(n, pop, sigma, rng)
+        boost = (n + 2) / 3
+        self.c1, self.cmu = self.c1 * boost, self.cmu * boost
+        if (total := self.c1 + self.cmu) > 0.9:
+            self.c1, self.cmu = 0.9 * self.c1 / total, 0.9 * self.cmu / total
+        self.C = np.ones(n)
+
+    def ask(self):
+        self.D, self.B = np.sqrt(np.maximum(self.C, 1e-14)), _Identity()
+        return self.mean + self.sigma * self.rng.standard_normal((self.pop, self.n)) * self.D
+
+    def tell(self, xs, scores):
+        old, mean, sigma = self.C, self.mean, self.sigma
+        self.C = np.zeros((self.n, self.n))  # the parent updates mean, paths and step size
+        super().tell(xs, scores)
+        y = (xs[np.argsort(-np.asarray(scores))[: len(self.w)]] - mean) / sigma
+        self.C = (1 - self.c1 - self.cmu) * old + self.c1 * self.pc**2 + self.cmu * (self.w @ y**2)
+
+
+class _Identity:
+    T = property(lambda self: self)
+
+    def __matmul__(self, x):
+        return x
 
 
 def disturb(rng, states, kick, noise, horizon, every=150, clean=0):
@@ -68,7 +99,8 @@ def robust(scores) -> float:
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0, rolling=None,
+           sep=False, patience=0.0, checkpoint=None):
     cls = POLICIES[name.split("@")[0]]
     init = init | dict(pin)
     keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
@@ -77,19 +109,31 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     sd, lo, hi = (np.array([cls.SPACE[k][i] for k in keys]) for i in (1, 2, 3))
     decode = lambda x: frozen | dict(zip(keys, np.clip(x0 + sd * x, lo, hi).round(5).tolist()))
     rng = np.random.default_rng(rng_seed)
-    es = CMAES(len(keys), pop, sigma, rng)
+    es = (SepCMAES if sep else CMAES)(len(keys), pop, sigma, rng)
     sim, dev = BatchSim(threads, physics), start_states(SPLITS["dev"])
     curve, tops, t0, g = [], [], time.time(), 0
     gain, hard = assist, start_hard  # hard: difficulty from 0 to 1, scales shoves, reset noise and worlds
+    saved = best_at = time.time()
+    mean_falls = 0.0  # share of the current mean's own long runs that ended in a fall, since the last print
+    trend, best_trend = None, -np.inf  # smoothed median score, for the plateau test
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
         cands = [decode(x) for x in xs]
         pick = rng.choice(len(dev), seeds_per, replace=False)
+        base, warm = dev[pick], None
+        if rolling:  # every candidate takes over the same mid-run states, reached by the current mean
+            got = warm_up(cls([decode(es.mean)] * seeds_per), base, sim, rng.integers(rolling[0], rolling[1], seeds_per))
+            if got:
+                take = np.arange(seeds_per) % len(got[0])
+                base, lift = got[0][take], lambda a: np.concatenate([a[take]] * pop)
+                warm = lift(got[1]), {k: lift(v) for k, v in got[2].items()}
+                mean_falls += got[3].mean()
         policy = cls([c for c in cands for _ in pick])
-        start, kicks = disturb(rng, dev[pick], hard * kick, hard * noise, horizon, clean=clean) if kick or noise else (dev[pick], {})
+        start, kicks = disturb(rng, base, hard * kick, 0.0 if warm else hard * noise, horizon, clean=clean,
+                                every=min(150, horizon // 2)) if kick or noise else (base, {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
                                       {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
-                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None, look)
+                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None, look, warm)
         fw = np.tile(np.where(np.arange(seeds_per) < clean, forward, 1.0), pop) if clean else forward
         score += shaped(steps, dist, fw, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
@@ -102,13 +146,24 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
             gain = gain * 0.93 if gain > 0.01 else 0.0
             tops.clear()  # older scores were easier to get
         elif not gain and hard < 1 and ready(steps, dist, vals, horizon, floor, clean):
-            hard = min(1.0, hard + 0.02)
+            hard, best_trend = min(1.0, hard + 0.02), -np.inf
             tops.clear()
         if g % 20 == 0:
             calm = (dist / steps / DT).reshape(pop, -1)[:, :clean].mean() if clean else 0
             print(f"g{g} a={gain:.3f} calm={calm:.2f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
-                  f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}", flush=True)
+                  f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}"
+                  + (f" meanfall={mean_falls / min(20, g + 1):.0%}" if rolling else ""), flush=True)
+            mean_falls = 0.0
         g += 1
+        trend = float(np.median(vals)) if trend is None else 0.95 * trend + 0.05 * float(np.median(vals))
+        if trend > best_trend + 0.002 * abs(best_trend) or gain or not np.isfinite(best_trend):
+            best_trend, best_at = trend, time.time()
+        if checkpoint and time.time() - saved > 180:
+            checkpoint.write_text(json.dumps(decode(es.mean), indent=1))
+            saved = time.time()
+        if patience and time.time() - best_at > 60 * patience:
+            print(f"no progress for {patience} min, stopping", flush=True)
+            break
     # recent winners + the CMA mean, re-ranked on all dev seeds
     recent = sorted(tops[-max(20, g // 4):], key=lambda t: -t[0])[:11]
     print(f"difficulty reached {hard:.2f}", flush=True)
@@ -159,6 +214,10 @@ def main():
                     "the speed bonus, the disturbed ones just have to survive")
     ap.add_argument("--pin", nargs="*", default=[], metavar="NAME=VALUE", help="hold these parameters fixed while tuning the rest")
     ap.add_argument("--look", type=float, default=0.0, help="weight of the posture cost (see sim.posture_cost)")
+    ap.add_argument("--rolling", type=int, nargs=2, metavar=("FROM", "TO"), help="candidates take over the current mean's "
+                    "run somewhere in this range of steps, so a short --horizon is enough")
+    ap.add_argument("--sep", action="store_true", help="diagonal covariance, for many parameters")
+    ap.add_argument("--patience", type=float, default=0.0, help="stop after this many minutes without progress")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
     ap.add_argument("--note", default="")
@@ -167,7 +226,8 @@ def main():
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
                                a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
-                                     [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look)
+                                     [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look, a.rolling, a.sep, a.patience,
+                                     CONFIG_DIR / f"{a.save or a.policy}.part.json")
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
