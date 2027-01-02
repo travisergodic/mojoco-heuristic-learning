@@ -38,3 +38,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 36,2027-01-02T04:40:44+00:00,search,structural,brake@v5c,dev,20,9153.02,27.86,9108.02,9216.91,0,3.846,19386555,1539844163,adopted,only the brake reflex tuned; gait frozen
 37,2027-01-02T05:58:27+00:00,search,scalar,brake@v6a,dev,20,9139.5,21.82,9103.57,9177.2,0,3.827,227458367,1767302530,adopted,gait and brake hardened together from 4 m/s
 38,2027-01-02T07:07:54+00:00,search,structural,gears@a,dev,20,9229.72,21.99,9193.84,9278.77,0,3.912,162676270,1929978800,adopted,"two gears, speed first"
+39,2027-01-02T08:41:35+00:00,search,structural,cautious@b,dev,20,9288.35,62.48,9084.86,9366.02,0,3.924,211956703,2141935503,adopted,"caution: undisturbed rows earn speed, disturbed rows survive"
