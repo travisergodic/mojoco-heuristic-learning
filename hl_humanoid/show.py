@@ -26,6 +26,9 @@ def frames(policy_name, scenario, seed, steps):
     env = make(cfg)
     model, data = env.unwrapped.model, env.unwrapped.data
     model.vis.global_.offwidth, model.vis.global_.offheight = W, H
+    # the floor is physically infinite but drawn only 20 m wide; draw it 10x larger, same tile size
+    model.geom_size[0, :2] *= 10
+    model.mat_texrepeat[model.geom_matid[0]] *= 10
     renderer, cam = mujoco.Renderer(model, H, W), mujoco.MjvCamera()
     cam.distance, cam.elevation, cam.azimuth = 3.4, -10, 110
     policy, push, out = make_policy(policy_name), pusher(cfg, seed), []

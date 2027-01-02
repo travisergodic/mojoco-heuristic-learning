@@ -100,8 +100,9 @@ def test_missing_variant_is_an_error_not_the_defaults():
         make_policy("stride@does_not_exist")
 
 
-@pytest.mark.parametrize("scenario", ["nominal", "push_any_1.0", "slope_down_2deg", "motors_-10%"])
-def test_demo_policy_survives(scenario):
+@pytest.mark.parametrize("policy,speed", [("launch@lead", 1.8), ("stride@final3", 2.7)])
+@pytest.mark.parametrize("scenario", ["nominal", "push_any_1.0", "slope_down_2deg", "motors_-10%", "all_mild"])
+def test_demo_policy_survives(policy, speed, scenario):
     from hl_humanoid.stress import run
-    ep = run(("launch@lead", scenario, 0))
-    assert not ep.fell and ep.speed > 1.8
+    ep = run((policy, scenario, 0))
+    assert not ep.fell and ep.speed > speed
