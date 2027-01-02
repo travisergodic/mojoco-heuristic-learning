@@ -39,3 +39,7 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 37,2027-01-02T05:58:27+00:00,search,scalar,brake@v6a,dev,20,9139.5,21.82,9103.57,9177.2,0,3.827,227458367,1767302530,adopted,gait and brake hardened together from 4 m/s
 38,2027-01-02T07:07:54+00:00,search,structural,gears@a,dev,20,9229.72,21.99,9193.84,9278.77,0,3.912,162676270,1929978800,adopted,"two gears, speed first"
 39,2027-01-02T08:41:35+00:00,search,structural,cautious@b,dev,20,9288.35,62.48,9084.86,9366.02,0,3.924,211956703,2141935503,adopted,"caution: undisturbed rows earn speed, disturbed rows survive"
+40,2027-01-02T09:25:38+00:00,search,structural,brake@f3.1,dev,20,162.14,7.78,149.64,184.87,20,0.757,40557424,2182492927,adopted,"cadence scan, pinned at 3.1 Hz, natural posture, harness fades only above 5 m/s"
+41,2027-01-02T09:25:41+00:00,search,structural,brake@f3.5,dev,20,173.99,9.76,159.03,193.23,20,0.739,40741959,2223234886,adopted,"cadence scan, pinned at 3.5 Hz, natural posture, harness fades only above 5 m/s"
+42,2027-01-02T09:25:45+00:00,search,structural,brake@f2.7,dev,20,305.99,99.57,223.98,506.97,20,0.865,41729575,2264964461,adopted,"cadence scan, pinned at 2.7 Hz, natural posture, harness fades only above 5 m/s"
+43,2027-01-02T09:25:50+00:00,search,structural,brake@f2.3,dev,20,759.37,215.37,478.0,1204.97,20,1.448,41832066,2306796527,adopted,"cadence scan, pinned at 2.3 Hz, natural posture, harness fades only above 5 m/s"
