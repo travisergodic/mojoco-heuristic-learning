@@ -36,3 +36,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 34,2027-01-02T03:42:29+00:00,search,scalar,stride@v5b,dev,20,8929.64,13.77,8902.96,8957.47,0,3.653,142015645,1360356981,adopted,harden with a 3.8 m/s floor
 35,2027-01-02T04:33:31+00:00,search,scalar,stride@v5c,dev,20,9335.3,40.09,9211.86,9405.29,0,3.997,160100627,1520457608,adopted,short episodes: launch and speed
 36,2027-01-02T04:40:44+00:00,search,structural,brake@v5c,dev,20,9153.02,27.86,9108.02,9216.91,0,3.846,19386555,1539844163,adopted,only the brake reflex tuned; gait frozen
+37,2027-01-02T05:58:27+00:00,search,scalar,brake@v6a,dev,20,9139.5,21.82,9103.57,9177.2,0,3.827,227458367,1767302530,adopted,gait and brake hardened together from 4 m/s
