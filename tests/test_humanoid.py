@@ -6,7 +6,7 @@ import pytest
 
 from hl_humanoid.envs import SPLITS, rollout, split_obs
 from hl_humanoid.mpc import ResidualMPC
-from hl_humanoid.policies import CONFIG_DIR, POLICIES, Harmonic, Sprint, Stride, load_config, make_policy
+from hl_humanoid.policies import CONFIG_DIR, POLICIES, Brake, Harmonic, Sprint, Stride, load_config, make_policy
 from hl_humanoid.sim import BatchSim, simulate, start_states
 
 NAMES = sorted(POLICIES)
@@ -42,7 +42,7 @@ def test_batched_scores_match_official_scores():
 def test_policy_is_left_right_symmetric():
     """Mirroring the body and shifting the clock half a cycle must mirror the action."""
     rng = np.random.default_rng(2)
-    a, b = (Sprint([random_params(Sprint, np.random.default_rng(3))]) for _ in range(2))
+    a, b = (Brake([random_params(Brake, np.random.default_rng(3))]) for _ in range(2))
     b.phase = b.phase + np.pi
     qpos, qvel = rng.normal(0, 0.2, (1, 24)), rng.normal(0, 0.5, (1, 23))
     qpos[0, 3:7] = np.array([1, 0.1, 0.2, -0.1]) / np.linalg.norm([1, 0.1, 0.2, -0.1])
@@ -75,8 +75,21 @@ def test_planner_resets_cleanly():
     assert rollout(mpc, 0, max_steps=15) == rollout(mpc, 0, max_steps=15)
 
 
+def test_danger_signals_are_zero_in_normal_running_and_positive_near_a_fall():
+    qpos, qvel = np.zeros((1, 24)), np.zeros((1, 23))
+    qpos[0, 2:4], qvel[0, 0] = [1.28, 1.0], 3.5
+    g = Brake([{}])
+    for _ in range(200):
+        g.act(qpos, qvel, np.zeros((1, 2)))
+    assert (g.danger == 0).all()
+    qpos[0, 2:7], qvel[0, 0] = [1.1, np.cos(0.15), 0, np.sin(0.15), 0], 5.0
+    for _ in range(200):
+        g.act(qpos, qvel, np.zeros((1, 2)))
+    assert (g.danger > 0.5).all()
+
+
 @pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic"),
-                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint")])
+                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint"), ("stride", "brake")])
 def test_new_mechanisms_default_to_off(parent, child):
     p = random_params(POLICIES[parent], np.random.default_rng(4))
     assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)

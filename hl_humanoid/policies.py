@@ -10,6 +10,7 @@ A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms
     roll, wroll, vy, yaw, wyaw     sideways feedback, sign-flipped for the left leg
     st_*                           the same feedback, only while that foot carries load
     avg_*                          feedback on stride-averaged values (slow regulation)
+    fast*, lean*, low*             brake reflex: only above a speed / lean or below a height limit
     la_*                           launch: extra pose and feedback that fade out in the first 0.9 s
     sin1_vx, cos1_pitch, ...       stride shape adapted to stride-averaged speed / lean
 Joint signs: hip_y - swings the leg forward, knee - bends, hip_x - moves the leg outwards.
@@ -35,7 +36,9 @@ SHAPE = ["sin1_vx", "cos1_vx", "sin1_pitch", "cos1_pitch"]
 TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"] + AVG_SAG + AVG_LAT + SHAPE
 LA_SAG, LA_LAT = ["la_bias", "la_pitch", "la_wpitch", "la_vx"], ["la_roll", "la_wroll", "la_vy"]
 HARM3 = ["sin3", "cos3"]
-TERMS += LA_SAG + LA_LAT + HARM3
+DANGER = ["fast", "lean", "low"]  # one-sided: zero unless a threshold is crossed
+BRAKE = [f"{d}{w}" for d in DANGER for w in ("", "_sin1", "_cos1")]
+TERMS += LA_SAG + LA_LAT + HARM3 + BRAKE
 LAUNCH_STEPS = 60
 T = {k: i for i, k in enumerate(TERMS)}
 LEG = ["hip_x", "hip_z", "hip_y", "knee"]
@@ -84,7 +87,9 @@ class Gait:
                 self._W[:, J[j], T[t]] = get(k)
         self._kp = np.stack([get("kp_" + j) for j in JOINTS], 1)
         self._kd = np.stack([get("kd_" + j) for j in JOINTS], 1)
-        self._s = {k: get(k) for k in ("freq", "phase0", "td_phase", "k_td", "k_freq", "lead_roll", "lead_wroll", "lead_vy")}
+        self._s = {k: get(k) for k in ("freq", "phase0", "td_phase", "k_td", "k_freq", "lead_roll", "lead_wroll", "lead_vy",
+                                        "fast_freq", "lean_freq", "low_freq")}
+        self._s |= {"v_max": get("v_max", 4.2), "lean_max": get("lean_max", 0.0), "z_min": get("z_min", 1.22)}
         self._s["duty"] = get("duty", 0.5)
         self.reset()
 
@@ -94,13 +99,16 @@ class Gait:
         self.phase = self.s["phase0"].copy()
         self.down = np.ones((len(self.W), 2), bool)
         self.age = np.zeros(len(self.W))
+        self.danger = np.zeros((len(self.W), 3))
+        self.avg_z = np.full(len(self.W), 1.3)
         self.avg = np.zeros((len(self.W), 5))  # pitch, vx, roll, vy, yaw
 
     def keep(self, mask):
         """Drop finished rows."""
         self.W, self.kp, self.kd = self.W[mask], self.kp[mask], self.kd[mask]
         self.s = {k: v[mask] for k, v in self.s.items()}
-        self.phase, self.down, self.avg, self.age = (a[mask] for a in (self.phase, self.down, self.avg, self.age))
+        for k in ("phase", "down", "avg", "avg_z", "danger", "age"):
+            setattr(self, k, getattr(self, k)[mask])
 
     def terms(self, qpos, qvel, load):
         w, x, y, z = qpos[:, 3:7].T
@@ -115,6 +123,9 @@ class Gait:
         self.age = self.age + 1
         now = np.stack([sag[:, 0], sag[:, 2], lat[:, 0], lat[:, 2], lat[:, 3]], 1)
         self.avg = self.avg + AVG_RATE * (now - self.avg)
+        self.avg_z = self.avg_z + AVG_RATE * (qpos[:, 2] - self.avg_z)
+        self.danger = np.maximum(0.0, np.stack([self.avg[:, 1] - self.s["v_max"], 4 * (self.avg[:, 0] - self.s["lean_max"]),
+                                                8 * (self.s["z_min"] - self.avg_z)], 1))  # scaled to ~1 near a fall
         slow_sag, slow_lat = self.avg[:, :2] - [0.0, V_REF], self.avg[:, 2:]
         one, out = np.ones((len(qpos), 1)), []
         for leg, side in ((0, 1.0), (1, -1.0)):
@@ -125,7 +136,9 @@ class Gait:
             shape = [wave[:, :2] * slow_sag[:, 1:2], wave[:, :2] * slow_sag[:, :1]]
             out.append(np.concatenate([one, wave, fb, st * fb, st, slow_sag, side * slow_lat, *shape,
                                        fade, fade * sag, fade * side * lat[:, :3],
-                                       np.sin(3 * ph)[:, None], np.cos(3 * ph)[:, None]], 1))
+                                       np.sin(3 * ph)[:, None], np.cos(3 * ph)[:, None],
+                                       *(self.danger[:, i:i + 1] * np.concatenate([one, wave[:, :2]], 1)
+                                         for i in range(3))], 1))
         return out
 
     def leg_phase(self, leg):
@@ -149,7 +162,9 @@ class Gait:
 
     def advance(self, qvel, down):
         s = self.s
-        self.phase = self.phase + TAU * DT * (s["freq"] + s["k_freq"] * qvel[:, 0])
+        self.phase = self.phase + TAU * DT * (
+            s["freq"] + s["k_freq"] * qvel[:, 0] + self.danger[:, 0] * s["fast_freq"]
+            + self.danger[:, 1] * s["lean_freq"] + self.danger[:, 2] * s["low_freq"])
         for leg in (0, 1):
             hit = down[:, leg] & ~self.down[:, leg]
             err = (s["td_phase"] - self.phase - leg * math.pi + math.pi) % TAU - math.pi
@@ -224,7 +239,16 @@ class Sprint(Stride):
     SPACE = Stride.SPACE | _wave(["hip_y", "knee", "hip_x", "abd_y"], HARM3, 0.05)
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint)}
+class Brake(Stride):
+    """+ a one-sided reflex against the one way this gait falls: too fast, then leaning, then sinking."""
+
+    name = "brake"
+    SPACE = (Stride.SPACE | _wave(["hip_y", "knee", "abd_y"], BRAKE, 0.1)
+             | {"v_max": (4.2, 0.1, 2.0, 7.0), "lean_max": (0.0, 0.03, -0.3, 0.5), "z_min": (1.22, 0.015, 1.0, 1.35)}
+             | {f"{d}_freq": (0.0, 0.1, -2.0, 2.0) for d in DANGER})
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake)}
 
 
 def load_config(name: str) -> dict:
