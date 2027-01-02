@@ -81,3 +81,15 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 79,2027-01-02T17:23:52+00:00,search,scalar,dash@mf1,dev,20,3457.52,3867.65,199.93,8850.1,14,1.949,11526642,3080486888,adopted,dash cycle 1: firm
 80,2027-01-02T17:29:32+00:00,search,scalar,dash@md1,dev,20,7298.34,2931.66,223.86,9083.98,5,3.256,9437203,3089924091,adopted,dash cycle 1: start
 81,2027-01-02T17:41:35+00:00,search,scalar,dash@ms2,dev,20,6562.21,3734.16,868.27,9612.66,8,3.453,16753353,3106677444,adopted,dash cycle 2: speed
+82,2027-01-02T17:55:43+00:00,search,scalar,dash@na1,dev,20,8259.18,1434.79,5497.06,9754.85,12,4.164,9951692,3116629136,adopted,"running gear only, starting gear fixed"
+83,2027-01-02T17:55:46+00:00,search,scalar,dash@nb1,dev,20,9077.49,1428.49,4341.81,9790.4,4,4.219,9857151,3126486287,adopted,"running gear only, starting gear fixed"
+84,2027-01-02T18:03:10+00:00,search,scalar,dash@nbf1,dev,20,9829.04,26.92,9768.58,9870.75,0,4.389,6886086,3133372373,adopted,"running gear only, starting gear fixed"
+85,2027-01-02T18:03:11+00:00,search,scalar,dash@naf1,dev,20,8884.34,2354.14,1481.05,9815.43,3,4.148,6918110,3140290483,adopted,"running gear only, starting gear fixed"
+86,2027-01-02T18:14:27+00:00,search,scalar,dash@na2,dev,20,9363.08,1279.8,4668.89,9888.6,3,4.349,10745762,3151036245,adopted,"running gear only, starting gear fixed"
+87,2027-01-02T18:14:34+00:00,search,scalar,dash@nb2,dev,20,9707.78,14.65,9681.82,9739.77,0,4.28,10675150,3161711395,adopted,"running gear only, starting gear fixed"
+88,2027-01-02T18:21:45+00:00,search,scalar,dash@naf2,dev,20,9295.07,1601.55,2315.54,9718.4,1,4.175,7153330,3168864725,adopted,"running gear only, starting gear fixed"
+89,2027-01-02T18:21:48+00:00,search,scalar,dash@nbf2,dev,20,9749.22,24.13,9707.05,9788.45,0,4.307,7179895,3176044620,adopted,"running gear only, starting gear fixed"
+90,2027-01-02T18:32:55+00:00,search,scalar,dash@nb3,dev,20,9175.9,1998.69,2980.27,9871.29,2,4.289,10046996,3186091616,adopted,"running gear only, starting gear fixed"
+91,2027-01-02T18:32:57+00:00,search,scalar,dash@na3,dev,20,9058.71,1756.53,2821.33,9888.38,5,4.28,10308255,3196399871,adopted,"running gear only, starting gear fixed"
+92,2027-01-02T18:40:03+00:00,search,scalar,dash@naf3,dev,20,8751.2,1509.37,5038.88,9754.74,8,4.154,7359737,3203759608,adopted,"running gear only, starting gear fixed"
+93,2027-01-02T18:40:07+00:00,search,scalar,dash@nbf3,dev,20,9718.13,25.12,9678.95,9759.94,0,4.281,7408241,3211167849,adopted,"running gear only, starting gear fixed"
