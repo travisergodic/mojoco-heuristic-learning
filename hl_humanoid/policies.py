@@ -102,6 +102,7 @@ class Gait:
                                         "fast_freq", "lean_freq", "low_freq")}
         self._s |= {"v_max": get("v_max", 4.2), "lean_max": get("lean_max", 0.0), "z_min": get("z_min", 1.22)}
         self._s["duty"] = get("duty", 0.5)
+        self._s["waist_cap"] = get("waist_cap", 9.0)
         self.reset()
 
     def reset(self):
@@ -154,6 +155,9 @@ class Gait:
                                          for i in range(fb.shape[1]))], 1))
         return out
 
+    def waist_cap(self):
+        return self.s["waist_cap"]
+
     def leg_phase(self, leg):
         x = ((self.phase + leg * math.pi) % TAU) / TAU
         d = self.s["duty"]
@@ -169,6 +173,7 @@ class Gait:
             action[:, ACT[side]] = (self.kp[:, :7] * (sign * target[:, :7] - qpos[:, q])
                                     - self.kd[:, :7] * qvel[:, np.array(q) - 1])
         trunk = 0.5 * (tr[:, 7:] + TRUNK_FLIP * tl[:, 7:])
+        trunk[:, 0] = np.minimum(trunk[:, 0], self.waist_cap())  # forward bend; its end stop is at 0.52
         action[:, AT] = self.kp[:, 7:] * (trunk - qpos[:, QT]) - self.kd[:, 7:] * qvel[:, np.array(QT) - 1]
         self.advance(qvel, load > 0)
         return np.clip(action, -LIMIT, LIMIT)
@@ -386,7 +391,7 @@ class Dash(Phased):
     """+ a starting gear of its own (parameters "low/..."), so that acceleration can be tuned too."""
 
     name = "dash"
-    SPACE = Phased.SPACE | {f"low/{k}": (float(np.clip(_LOW.get(k, v[0]), v[2], v[3])), *v[1:]) for k, v in Stride.SPACE.items()}
+    SPACE = Phased.SPACE | {"waist_cap": (9.0, 0.05, -0.5, 9.0)} | {f"low/{k}": (float(np.clip(_LOW.get(k, v[0]), v[2], v[3])), *v[1:]) for k, v in Stride.SPACE.items()}
 
     def __init__(self, params):
         self._low = [{k: p.get(f"low/{k}", self.SPACE[f"low/{k}"][0]) for k in Stride.SPACE} for p in params]
@@ -394,6 +399,9 @@ class Dash(Phased):
 
     def low_gear(self):
         return Stride(self._low)
+
+    def waist_cap(self):  # comes in with the running gear; 0.9 is as good as no cap
+        return 0.9 + self.gear * (np.minimum(self.s["waist_cap"], 0.9) - 0.9)
 
 
 POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner, Phased, Dash)}

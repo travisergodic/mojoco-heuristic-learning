@@ -115,6 +115,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     gain, hard = assist, start_hard  # hard: difficulty from 0 to 1, scales shoves, reset noise and worlds
     saved = best_at = time.time()
     mean_falls = 0.0  # share of the current mean's own long runs that ended in a fall, since the last print
+    falling = 0.0  # the same share, smoothed over about ten generations; a drift waits while it is high
     trend, best_trend = None, -np.inf  # smoothed median score, for the plateau test
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
@@ -129,7 +130,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
             bend = (sim.bend_sum.reshape(pop, -1)[better].sum() / steps.reshape(pop, -1)[better].sum()) if g else np.inf
         if waist_goal and g % 5 == 4 and bend < waist_max + 0.02 and ready(steps, dist, vals, horizon, floor):
             waist_max = max(waist_goal, waist_max - 0.01)
-        if drift and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):  # last generation coped: move on
+        if drift and g % 5 == 4 and falling < 0.1 and ready(steps, dist, vals, horizon, floor):  # last generation coped: move on
             for k, by in drift:
                 frozen[k] = round(frozen[k] + by, 5)
         cands = [decode(x) for x in xs]
@@ -142,6 +143,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
                 base, lift = got[0][take], lambda a: np.concatenate([a[take]] * pop)
                 warm = lift(got[1]), {k: lift(v) for k, v in got[2].items()}
                 mean_falls += got[3].mean()
+                falling += 0.1 * (got[3].mean() - falling)
         policy = cls([c for c in cands for _ in pick])
         start, kicks = disturb(rng, base, hard * kick, 0.0 if warm else hard * noise, horizon, clean=clean,
                                 every=min(150, horizon // 2)) if kick or noise else (base, {})
