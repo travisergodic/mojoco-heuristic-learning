@@ -43,3 +43,5 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 41,2027-01-02T09:25:41+00:00,search,structural,brake@f3.5,dev,20,173.99,9.76,159.03,193.23,20,0.739,40741959,2223234886,adopted,"cadence scan, pinned at 3.5 Hz, natural posture, harness fades only above 5 m/s"
 42,2027-01-02T09:25:45+00:00,search,structural,brake@f2.7,dev,20,305.99,99.57,223.98,506.97,20,0.865,41729575,2264964461,adopted,"cadence scan, pinned at 2.7 Hz, natural posture, harness fades only above 5 m/s"
 43,2027-01-02T09:25:50+00:00,search,structural,brake@f2.3,dev,20,759.37,215.37,478.0,1204.97,20,1.448,41832066,2306796527,adopted,"cadence scan, pinned at 2.3 Hz, natural posture, harness fades only above 5 m/s"
+44,2027-01-02T10:07:32+00:00,search,structural,stride@natural,dev,20,7929.32,10.78,7903.6,7949.16,0,2.803,65115028,2371911555,adopted,final3 with a natural arm swing
+45,2027-01-02T10:11:34+00:00,search,scalar,brake@f27b,dev,20,514.18,246.15,209.83,998.3,20,1.497,70090686,2442002241,adopted,continue at free cadence

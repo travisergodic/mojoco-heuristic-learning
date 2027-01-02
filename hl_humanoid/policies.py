@@ -346,18 +346,11 @@ class Cautious(Gears):
 
 
 class Runner(Cautious):
-    """+ one natural arm swing for every gear; the old low gear ran with a limp elbow and arms spread wide."""
+    """The same two gears and caution, on top of a low gear with a normal posture (arms bent, hands close)."""
 
-    name = "runner"
+    name, LOW_GEAR = "runner", "stride@natural"
     SPACE = (Cautious.SPACE | {"kp_elbow": (1.0, 0.2, 0.02, 6.0), "sh1.bias": (0.3, 0.1, -2, 2),
                                "sh2.bias": (-0.6, 0.1, -2, 2), "elbow.bias": (0.36, 0.1, -2, 2)})
-
-    def reset(self):
-        super().reset()
-        arms = [J[a] for a in ARM]
-        for k in ("W", "kp", "kd"):
-            self.low[k][:, arms] = self.high[k][:, arms]
-        self.blend()
 
 
 POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner)}
