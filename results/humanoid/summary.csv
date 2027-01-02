@@ -34,3 +34,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 32,2027-01-02T02:51:37+00:00,search,structural,sprint@v5,dev,20,1307.89,1179.6,468.02,5510.43,20,2.684,36991848,1181638516,adopted,same as stride@v5 plus third harmonic
 33,2027-01-02T02:51:49+00:00,search,scalar,stride@v5,dev,20,2895.99,578.63,1708.36,4307.81,20,3.718,36702820,1218341336,adopted,harness pulls final3 to 5.2 m/s
 34,2027-01-02T03:42:29+00:00,search,scalar,stride@v5b,dev,20,8929.64,13.77,8902.96,8957.47,0,3.653,142015645,1360356981,adopted,harden with a 3.8 m/s floor
+35,2027-01-02T04:33:31+00:00,search,scalar,stride@v5c,dev,20,9335.3,40.09,9211.86,9405.29,0,3.997,160100627,1520457608,adopted,short episodes: launch and speed
