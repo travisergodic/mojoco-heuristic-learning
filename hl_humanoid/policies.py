@@ -5,7 +5,7 @@ each foot carries load. Everything is batched (row = one episode) so that search
 the planner all run this same code.
 
 A parameter "hip_y.sin1" is the weight of term "sin1" in the hip_y target. Terms per leg:
-    bias, sin1, cos1, sin2, cos2   the gait, at that leg's own phase
+    bias, sin1, cos1 ... cos3      the gait, at that leg's own phase
     pitch, wpitch, vx              fore-aft feedback
     roll, wroll, vy, yaw, wyaw     sideways feedback, sign-flipped for the left leg
     st_*                           the same feedback, only while that foot carries load
@@ -34,7 +34,8 @@ AVG_SAG, AVG_LAT = ["avg_pitch", "avg_vx"], ["avg_roll", "avg_vy", "avg_yaw"]
 SHAPE = ["sin1_vx", "cos1_vx", "sin1_pitch", "cos1_pitch"]
 TERMS = GAIT + HARM2 + SAG + LAT + ["st_" + k for k in SAG + LAT] + ["st_bias"] + AVG_SAG + AVG_LAT + SHAPE
 LA_SAG, LA_LAT = ["la_bias", "la_pitch", "la_wpitch", "la_vx"], ["la_roll", "la_wroll", "la_vy"]
-TERMS += LA_SAG + LA_LAT
+HARM3 = ["sin3", "cos3"]
+TERMS += LA_SAG + LA_LAT + HARM3
 LAUNCH_STEPS = 60
 T = {k: i for i, k in enumerate(TERMS)}
 LEG = ["hip_x", "hip_z", "hip_y", "knee"]
@@ -123,7 +124,8 @@ class Gait:
             st = load[:, leg:leg + 1]
             shape = [wave[:, :2] * slow_sag[:, 1:2], wave[:, :2] * slow_sag[:, :1]]
             out.append(np.concatenate([one, wave, fb, st * fb, st, slow_sag, side * slow_lat, *shape,
-                                       fade, fade * sag, fade * side * lat[:, :3]], 1))
+                                       fade, fade * sag, fade * side * lat[:, :3],
+                                       np.sin(3 * ph)[:, None], np.cos(3 * ph)[:, None]], 1))
         return out
 
     def leg_phase(self, leg):
@@ -215,7 +217,14 @@ class Launch(Stride):
                 "lead_roll": (0.0, 1.0, -9, 9), "lead_wroll": (0.0, 1.0, -9, 9), "lead_vy": (0.0, 1.0, -9, 9)})
 
 
-POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch)}
+class Sprint(Stride):
+    """+ third harmonic: sharper leg swing for fast running."""
+
+    name = "sprint"
+    SPACE = Stride.SPACE | _wave(["hip_y", "knee", "hip_x", "abd_y"], HARM3, 0.05)
+
+
+POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint)}
 
 
 def load_config(name: str) -> dict:

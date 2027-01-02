@@ -6,7 +6,7 @@ import pytest
 
 from hl_humanoid.envs import SPLITS, rollout, split_obs
 from hl_humanoid.mpc import ResidualMPC
-from hl_humanoid.policies import CONFIG_DIR, POLICIES, Harmonic, Stride, load_config, make_policy
+from hl_humanoid.policies import CONFIG_DIR, POLICIES, Harmonic, Sprint, Stride, load_config, make_policy
 from hl_humanoid.sim import BatchSim, simulate, start_states
 
 NAMES = sorted(POLICIES)
@@ -42,7 +42,7 @@ def test_batched_scores_match_official_scores():
 def test_policy_is_left_right_symmetric():
     """Mirroring the body and shifting the clock half a cycle must mirror the action."""
     rng = np.random.default_rng(2)
-    a, b = (Stride([random_params(Stride, np.random.default_rng(3))]) for _ in range(2))
+    a, b = (Sprint([random_params(Sprint, np.random.default_rng(3))]) for _ in range(2))
     b.phase = b.phase + np.pi
     qpos, qvel = rng.normal(0, 0.2, (1, 24)), rng.normal(0, 0.5, (1, 23))
     qpos[0, 3:7] = np.array([1, 0.1, 0.2, -0.1]) / np.linalg.norm([1, 0.1, 0.2, -0.1])
@@ -76,7 +76,7 @@ def test_planner_resets_cleanly():
 
 
 @pytest.mark.parametrize("parent,child", [("cpg", "balance"), ("balance", "contact"), ("contact", "harmonic"),
-                                          ("harmonic", "stride"), ("stride", "launch")])
+                                          ("harmonic", "stride"), ("stride", "launch"), ("stride", "sprint")])
 def test_new_mechanisms_default_to_off(parent, child):
     p = random_params(POLICIES[parent], np.random.default_rng(4))
     assert rollout(make_policy(child, p), 0, max_steps=200) == rollout(make_policy(parent, p), 0, max_steps=200)
