@@ -220,6 +220,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if hasattr(policy, "blend"):
             policy.blend()
         heading = policy.avg[:, 4].copy()
+    sim.step_sum, sim.step_count = np.zeros(n), np.zeros(n)  # total length and number of steps per row
     last_x, last_t = np.full(n, np.nan), np.zeros(n, int)  # where and when a foot last touched down
     for t in range(1, horizon + 1):
         if kicks and t in kicks:
@@ -235,8 +236,10 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if step_max:
             hit = ((touch > 0) & ~before).any(1) & (t - last_t[idx] > 6)  # ignore a foot chattering on the ground
             rows = idx[hit]
-            long = state[hit, 1] - last_x[rows] - step_max
-            score[rows] -= 150 * np.maximum(0.0, np.nan_to_num(long))
+            length = state[hit, 1] - last_x[rows]
+            sim.step_sum[rows] += np.nan_to_num(length)
+            sim.step_count[rows] += np.isfinite(length)
+            score[rows] -= 500 * np.maximum(0.0, np.nan_to_num(length - step_max))
             last_x[rows], last_t[rows] = state[hit, 1], t
         if look:
             w, x, y, z = state[:, 4:8].T

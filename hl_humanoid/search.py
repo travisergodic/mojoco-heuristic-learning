@@ -118,7 +118,11 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     trend, best_trend = None, -np.inf  # smoothed median score, for the plateau test
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
-        if step_goal and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):
+        if step_max:
+            better = np.argsort(-vals)[: pop // 2] if g else []
+            length = (sim.step_sum.reshape(pop, -1)[better].sum() / max(1, sim.step_count.reshape(pop, -1)[better].sum())
+                      if g else np.inf)  # what the better half really does
+        if step_goal and g % 5 == 4 and length < step_max + 0.01 and ready(steps, dist, vals, horizon, floor):
             step_max = max(step_goal, step_max - 0.01)
         if drift and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):  # last generation coped: move on
             for k, by in drift:
@@ -159,7 +163,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}"
                   + (f" meanfall={mean_falls / min(20, g + 1):.0%}" if rolling else ""), flush=True)
             if step_max:
-                print(f"    step limit {step_max:.2f} m", flush=True)
+                print(f"    step limit {step_max:.2f} m, real {length:.2f} m", flush=True)
             if drift:
                 print("   ", {k: frozen[k] for k, _ in drift}, flush=True)
             mean_falls = 0.0
@@ -230,7 +234,7 @@ def main():
     ap.add_argument("--drift", nargs="*", default=[], metavar="NAME=STEP", help="push a pinned parameter by STEP every few "
                     "generations, as long as most segments survive and stay above --floor")
     ap.add_argument("--step", type=float, nargs=2, default=(0.0, 0.0), metavar=("FROM", "TO"), help="longest step in metres "
-                    "before it costs score, tightened by 1 cm every few generations under the same conditions as --drift")
+                    "before it costs score; tightened by 1 cm at a time, only once the real steps are that short")
     ap.add_argument("--sep", action="store_true", help="diagonal covariance, for many parameters")
     ap.add_argument("--patience", type=float, default=0.0, help="stop after this many minutes without progress")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
