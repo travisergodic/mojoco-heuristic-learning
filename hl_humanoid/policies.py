@@ -400,8 +400,9 @@ class Dash(Phased):
     def low_gear(self):
         return Stride(self._low)
 
-    def waist_cap(self):  # comes in with the running gear; 0.9 is as good as no cap
-        return 0.9 + self.gear * (np.minimum(self.s["waist_cap"], 0.9) - 0.9)
+    def waist_cap(self):  # below 0.9 it comes in with the running gear
+        cap = self.s["waist_cap"]
+        return np.where(cap < 0.9, 0.9 + self.gear * (cap - 0.9), cap)
 
 
 POLICIES = {c.name: c for c in (Zero, CPG, Balance, Contact, Harmonic, Stride, Launch, Sprint, Brake, Gears, Cautious, Runner, Phased, Dash)}
