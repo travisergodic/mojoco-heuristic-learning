@@ -76,3 +76,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 74,2027-01-02T16:27:48+00:00,search,scalar,phased@kf2,dev,20,9066.39,18.85,9036.15,9099.04,0,3.729,18222308,2997109956,adopted,"short steps, firm 2"
 75,2027-01-02T16:41:12+00:00,search,scalar,phased@ks3,dev,20,9456.81,47.46,9381.24,9533.13,0,4.067,18941765,3016051721,adopted,"short steps, speed 3"
 76,2027-01-02T16:51:51+00:00,search,scalar,phased@kf3,dev,20,9264.48,31.93,9202.77,9333.93,0,3.894,18425047,3034476768,adopted,"short steps, firm 3"
+77,2027-01-02T17:02:19+00:00,search,structural,dash@1,dev,20,9638.66,202.25,8777.03,9751.48,1,4.253,16875651,3051352419,adopted,"starting gear tuned for acceleration, top gear frozen"
