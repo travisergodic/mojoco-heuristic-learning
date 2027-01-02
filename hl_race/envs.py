@@ -28,7 +28,8 @@ CACHE = Path.home() / ".cache" / "hl_race"
 FREQ = 50
 MAX_STEPS = 1500
 # Search may only touch "dev" and "train"; "train" was added after 64 dev seeds turned out to overfit.
-SPLITS = {"dev": range(0, 64), "train": range(3000, 3512), "holdout": range(1000, 1200), "audit": range(2000, 2200)}
+SPLITS = {"dev": range(0, 64), "train": range(3000, 3512), "holdout": range(1000, 1200), "audit": range(2000, 2200),
+          "audit2": range(4000, 4400)}  # "audit" was spent on race3 and safe3
 # Everything the official reset randomises, as paths into EnvData.
 FIELDS = ("gates_pos", "gates_quat", "obstacles_pos", "nominal_gates_pos", "nominal_gates_quat",
           "nominal_obstacles_pos")
@@ -151,4 +152,4 @@ def _crossing(a, b, w, gate):
 
 
 jax.config.update("jax_compilation_cache_dir", str(Path.home() / ".cache" / "hl_race_jax"))
-jax.config.update("jax_persistent_cache_min_compile_time_secs", 1.0)
+jax.config.update("jax_persistent_cache_min_compile_time_secs", 0.2)

@@ -37,3 +37,24 @@ trial,timestamp,kind,change,policy,level,split,episodes,success,time_mean,time_s
 35,2027-01-02T03:43:15+00:00,eval,recheck,race3-liftoff,2,train,512,0.7598,4.4642,0.1683,4.2,5.04,4.326,103563,171353608,,"ablation, no retuning"
 36,2027-01-02T03:43:32+00:00,eval,recheck,race3-clock,2,train,512,0.0352,4.0456,0.0112,4.02,4.06,0.805,37355,171390963,,"ablation, no retuning"
 37,2027-01-02T03:43:50+00:00,eval,recheck,race3-scale,2,train,512,0.6738,4.3977,0.1339,4.22,5.1,4.09,98953,171489916,,"ablation, no retuning"
+38,2027-01-02T04:19:04+00:00,search,structural,safe4,2,train,512,0.9688,4.5085,0.1797,4.16,5.02,4.916,6184967,177674883,,refine: in-flight re-planning of the next three knots after each surprise; reliability first
+39,2027-01-02T05:04:21+00:00,search,scalar,safe5,2,train,512,0.9336,4.3744,0.1767,3.96,4.84,4.822,10373836,188048719,,"longer, reliability first"
+40,2027-01-02T05:31:42+00:00,search,scalar,race5,2,train,512,0.9043,4.2271,0.1782,3.8,5.12,4.717,10009772,198058491,,"speed first, from safe5"
+41,2027-01-02T05:58:53+00:00,search,scalar,safe6,2,train,512,0.9668,4.5118,0.1812,4.1,5.0,4.918,10582784,208641275,start kept,"a crash now costs 10 s more than a finish, not 1 s"
+42,2027-01-02T06:35:41+00:00,search,structural,race6,2,train,512,0.916,4.228,0.199,3.74,4.74,4.771,10163156,218804431,,+r_look: keep reaction time for gates not seen yet (gate 4 deaths 46 -> 29 of 1024 before retuning)
+43,2027-01-02T07:04:10+00:00,search,structural,safe7,2,train,512,0.957,4.4461,0.1704,4.08,4.96,4.877,10364947,229169378,,"+r_look, a crash costs 10 s"
+44,2027-01-02T07:06:43+00:00,eval,recheck,race3,2,audit2,400,0.745,4.5053,0.1663,4.24,4.96,4.305,81117,229250495,,"final comparison on fresh seeds, only use of audit2"
+45,2027-01-02T07:07:12+00:00,eval,recheck,race6,2,audit2,400,0.8875,4.2577,0.1908,3.8,4.74,4.702,82276,229332771,,"final comparison on fresh seeds, only use of audit2"
+46,2027-01-02T07:07:40+00:00,eval,recheck,safe4,2,audit2,400,0.945,4.5279,0.1835,4.12,5.02,4.838,88499,229421270,,"final comparison on fresh seeds, only use of audit2"
+47,2027-01-02T07:07:53+00:00,eval,recheck,race6,0,dev,64,1.0,4.0834,0.0083,4.06,4.1,5.0,13067,229434337,,
+48,2027-01-02T07:08:06+00:00,eval,recheck,safe4,0,dev,64,1.0,4.3994,0.0137,4.38,4.44,5.0,14078,229448415,,
+49,2027-01-02T07:08:20+00:00,eval,recheck,race6,1,dev,64,1.0,4.0644,0.1127,3.9,4.3,5.0,13006,229461421,,
+50,2027-01-02T07:08:34+00:00,eval,recheck,safe4,1,dev,64,1.0,4.3812,0.1193,4.22,4.64,5.0,14020,229475441,,
+51,2027-01-02T07:10:16+00:00,eval,recheck,race6,2,official-7000,100,0.89,4.2634,0.2067,3.78,4.64,,0,229475441,,upstream scripts/sim.py; env steps not counted. 
+52,2027-01-02T07:10:23+00:00,eval,recheck,safe4,2,official-7000,100,0.93,4.5305,0.172,4.2,5.02,,0,229475441,,upstream scripts/sim.py; env steps not counted. 
+53,2027-01-02T07:10:50+00:00,eval,recheck,race6-refine,2,train,512,0.084,4.013,0.1313,3.82,4.4,1.195,45119,229520560,,"ablation, no retuning"
+54,2027-01-02T07:11:23+00:00,eval,recheck,race6-poles,2,train,512,0.877,4.2345,0.202,3.78,4.7,4.623,103206,229623766,,"ablation, no retuning"
+55,2027-01-02T07:11:56+00:00,eval,recheck,race6-frames,2,train,512,0.8926,4.2331,0.2018,3.8,4.7,4.693,104424,229728190,,"ablation, no retuning"
+56,2027-01-02T07:12:27+00:00,eval,recheck,race6-liftoff,2,train,512,0.8535,4.2092,0.2021,3.76,4.74,4.465,98505,229826695,,"ablation, no retuning"
+57,2027-01-02T07:12:59+00:00,eval,recheck,race6-scale,2,train,512,0.8711,4.1757,0.1751,3.76,4.98,4.643,102244,229928939,,"ablation, no retuning"
+58,2027-01-02T07:30:13+00:00,eval,recheck,online(safe4),3,holdout,200,0.775,6.0689,0.6944,4.56,7.46,4.2,54684,229983623,,with in-flight re-planning; still not tuned on level 3

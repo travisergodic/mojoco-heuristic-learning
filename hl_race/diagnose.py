@@ -1,6 +1,6 @@
 """Where and why runs fail, and how fast each leg is. Nothing is recorded.
 
-python -m hl_race.diagnose PLAN [--level 2] [--split dev] [--video out.mp4 --seed 3]
+python -m hl_race.diagnose PLAN [--level 2] [--split dev] [--video out.mp4 --seed 0 1 2]
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ def main():
     ap.add_argument("--level", type=int, default=2)
     ap.add_argument("--split", choices=SPLITS, default="dev")
     ap.add_argument("--video")
-    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--seed", type=int, nargs="+", default=[0])
     a = ap.parse_args()
     plan = load(a.plan)
     if a.video:

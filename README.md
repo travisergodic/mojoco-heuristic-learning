@@ -76,18 +76,19 @@ python -m hl_walker.report                                         # 重畫曲�
 
 | 計畫 | 場景 | 成功率 | 平均時間 |
 | --- | --- | ---: | ---: |
-| `race3`（快） | level 2，audit 200 局 | 76.5% | 4.48 s |
-| `race3` | level 2，官方 `sim.py` 100 局 | 77% | 4.51 s |
-| `safe3`（穩） | level 2，audit 200 局 | 79.5% | 4.74 s |
-| `safe3` | level 2，官方 `sim.py` 100 局 | 82% | 4.72 s |
-| `race3` | level 0、1，各 64 局 | 100% | 4.43、4.41 s |
-| 線上規劃＋`safe3` 的控制參數 | level 3（隨機賽道），holdout 200 局 | 63% | 6.30 s |
+| `race6`（快） | level 2，audit2 400 局 | 88.8% | 4.26 s |
+| `race6` | level 2，官方 `sim.py` 100 局 | 89% | 4.26 s |
+| `safe4`（穩） | level 2，audit2 400 局 | 94.5% | 4.53 s |
+| `safe4` | level 2，官方 `sim.py` 100 局 | 93% | 4.53 s |
+| `race6`／`safe4` | level 0、1，各 64 局 | 100% | 4.1／4.4 s |
+| 起飛前規劃＋`safe4` 的控制參數 | level 3（隨機賽道），holdout 200 局 | 77.5% | 6.07 s |
+| 前一版 `race3`（沒有飛行中重規劃） | level 2，audit2 同一批 400 局 | 74.5% | 4.51 s |
 
-時間只計成功的局，和官方計分相同。audit 是調參從未用過的種子，全程只用一次。
+時間只計成功的局，和官方計分相同。audit2 是調參從未用過的種子，只在定案後用一次。
 
-官方排行榜（2026-12-09 版）以 20 局計分，成功率至少 50%。當時第 1 名是 3.34 s／80%，第 7 名 4.29 s／65%，第 8 名 4.58 s／50%。`race3` 的 4.5 s 落在第 7、8 名之間，**離前三名還有 0.6 秒以上**。種子和局數不同，也沒有實際提交，只能看量級。
+官方排行榜（2026-12-09 版）以 20 局計分，成功率至少 50%。當時第 1 名是 3.34 s／80%，第 5 名 4.07 s／95%，第 7 名 4.29 s／65%。`race6` 的時間和第 7 名相當，成功率較高，**但離第 1 名還有約 0.9 秒**。種子和局數不同，也沒有實際提交，只能看量級。
 
-影片（半速）：[race.mp4](results/race/race.mp4)
+影片（半速，`safe4` 連飛 dev 種子 0–5，沒有挑選）：[race.mp4](results/race/race.mp4)。過門順序是 1 → 2 → 3 → 4 → 2，橘色是下一道門，綠色是已通過。
 
 ![各版本的時間與成功率](results/race/progress.png)
 
@@ -98,24 +99,25 @@ python -m hl_walker.report                                         # 重畫曲�
 ```bash
 pip install -e '.[race,test]'
 pytest tests/test_race.py
-python -m hl_race.evaluate race3 --split audit --no-log      # 重現分數
-python -m hl_race.diagnose race3                             # 在哪裡、撞到什麼
-MUJOCO_GL=egl python -m hl_race.diagnose race3 --video race.mp4 --seed 3
-python -m hl_race.search race3 --save new --minutes 15       # 調參
-python -m hl_race.online safe3 --no-log                      # level 3
-python -m hl_race.official race3 --repo PATH_TO_lsy_drone_racing   # 官方 sim.py
+python -m hl_race.evaluate race6 --split audit2 --no-log      # 重現分數
+python -m hl_race.diagnose race6                             # 在哪裡、撞到什麼
+MUJOCO_GL=egl python -m hl_race.diagnose safe4 --video race.mp4 --seed 0 1 2
+python -m hl_race.search race6 --save new --minutes 15       # 調參
+python -m hl_race.online safe4 --no-log                      # level 3
+python -m hl_race.official race6 --repo PATH_TO_lsy_drone_racing   # 官方 sim.py
 ```
 
 要在官方專案裡使用，把 `hl_race/controller.py` 設為控制器，並設定 `env.control_mode = "state"`。
 
 ## 策略怎麼飛
 
-計畫是每次過門一個節點（時間、位置、速度、加速度），寫在**門自己的座標系**裡，門移動時節點就跟著走。每步做四件事，只用公開觀測：
+計畫是每次過門一個節點（時間、位置、速度、加速度），寫在**門自己的座標系**裡，門移動時節點就跟著走。每步做五件事，只用公開觀測：
 
-1. 依目前已知的門位置，用五次多項式把參考軌跡接到下一個節點
-2. 軌跡太靠近柱子或門框時，平滑地繞開
-3. 機身落後或偏重時，放慢參考軌跡的時鐘
-4. 算出需要的推力方向和角速度，同時在線估計實際推重比
+1. 門或柱子的真實位置和預期不同時，用小型抽樣搜尋重新規劃接下來三個節點（質點模型，考慮碰撞、推力、時間，以及和調好的計畫差多少）
+2. 用五次多項式把參考軌跡接到下一個節點
+3. 軌跡仍太靠近柱子或門框時，平滑地繞開
+4. 機身落後或偏重時，放慢參考軌跡的時鐘
+5. 算出需要的推力方向和角速度，同時在線估計實際推重比
 
 節點的初稿由質點模型規劃，再和控制參數一起在模擬器裡用 CMA-ES 調整。
 
@@ -126,8 +128,9 @@ python -m hl_race.official race3 --repo PATH_TO_lsy_drone_racing   # 官方 sim.
 | 先探測環境再寫策略 | 量出姿態反應、推力上限、看門距離，決定改用 `state` 模式 |
 | 先看失敗模式再改結構 | `diagnose.py`：撞到什麼、第幾道門、當時機身重量 |
 | 結構改動和調參分開 | 帳本的 `change` 欄位；轉正機頭另跑同預算對照組，無效就移除 |
-| 種子分開 | dev／train 調參，holdout 抓到過擬合（81% → 69%），最後以 audit 定案 |
+| 種子分開 | dev／train 調參，holdout 抓到過擬合（81% → 69%），每次定案用一組全新的 audit |
 | 失敗也留下 | `results/race/trials.jsonl`，包括官方腳本的 0/20 |
+| CPG → 諧波 → residual MPC | 固定計畫＋局部繞行 → 飛行中重規劃 |
 | 簡化與回歸測試 | 逐項關掉的消融、`tests/test_race.py` |
 
 迭代過程、失敗方向和消融數字見 [docs/race_iteration_notes.md](docs/race_iteration_notes.md)。`hl_race/levels/` 的設定檔來自 lsy_drone_racing（MIT）。

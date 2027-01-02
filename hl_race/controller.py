@@ -19,8 +19,10 @@ class HeuristicRaceController(Controller):
     def __init__(self, obs, info, config):
         super().__init__(obs, info, config)
         assert config.env.freq == 50 and config.env.control_mode == "state"
-        plan = load(os.environ.get("HL_RACE_PLAN", "race3"))
+        plan = load(os.environ.get("HL_RACE_PLAN", "race6"))
         self.policy = RacePolicy(plan["knots"], plan["params"], 1, plan.get("features", ALL))
+        self.policy.reset(self._batch(obs))
+        self.policy.act(self._batch(obs))  # compiles the re-planner before the clock starts
         self.policy.reset(self._batch(obs))
 
     @staticmethod

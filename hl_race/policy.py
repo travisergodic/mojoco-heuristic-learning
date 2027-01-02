@@ -16,9 +16,11 @@ from __future__ import annotations
 import numpy as np
 
 from .geometry import G, MASS, THRUST, poly, quintic, rotmat
-from .plan import knot_states
+from .plan import gate_yaw_frames, knot_states
+from .refine import AHEAD, refine
 
 DT = 0.02
+SEARCH_STEPS = 6                   # control steps of re-planning after a surprise
 ONBOARD_MASS = 0.0393              # the firmware controller's own (wrong) mass
 ONBOARD_THRUST = 132000 * 0.8 / 65535  # its thrust -> PWM -> thrust rescaling
 # name: (default, search sigma, low, high)
@@ -42,10 +44,16 @@ SPACE = {
     "tilt": (1.15, 0.05, 0.7, 1.45),     # rad, largest commanded tilt
     "clock": (1.5, 0.5, 0.0, 6.0),       # 1/m, how much the reference slows per metre of lag
     "heavy": (0.5, 0.2, 0.0, 2.0),       # how much a low thrust-per-mass estimate slows the reference
-    "relax": (0.8, 0.2, 0.0, 1.5),       # 0 re-joins the old crossing velocity, 1 is least effort
+    "r_pole": (0.12, 0.015, 0.08, 0.2),   # m, clearance from a pole's surface when re-planning
+    "r_gate": (0.11, 0.01, 0.07, 0.16),   # m, clearance from a gate's frame
+    "r_fmax": (16.5, 0.6, 13.0, 19.0),    # m/s^2, thrust it may plan with
+    "r_rate": (8.0, 1.0, 5.0, 14.0),      # rad/s
+    "r_time": (1.0, 0.3, 0.1, 5.0),       # price of a second
+    "r_reg": (0.02, 0.007, 0.002, 0.2),   # price of leaving the tuned knots
+    "r_look": (0.0, 0.02, 0.0, 0.5),      # s, reaction time to keep for such a gate
     "pace": (1.0, 0.04, 0.8, 1.5),       # stretches the plan in time
 }
-ALL = ("replan", "poles", "adapt", "rates", "liftoff", "clock", "relax", "frames", "scale")
+ALL = ("replan", "poles", "adapt", "rates", "liftoff", "clock", "frames", "scale", "refine")
 DEFAULTS = {k: v[0] for k, v in SPACE.items()}
 
 
@@ -55,8 +63,8 @@ class RacePolicy:
     replan: knots follow the revealed gate poses     poles: bend the reference around poles
     adapt: thrust-per-mass estimator                 rates: command body rates, not only attitude
     liftoff: go straight up first                    clock: reference waits for a drone that lags
-    relax: late gate corrections may change the crossing velocity
     frames: detours also around gate posts          scale: a heavy drone's slower clock also scales v, a
+    refine: re-plan the next three knots when a gate or pole turns out to be elsewhere
     """
 
     def __init__(self, knots, params=None, n=1, features=ALL):
@@ -76,8 +84,6 @@ class RacePolicy:
         self.ref = np.zeros((n, 3, 3))
         self.ref[:, 0] = obs["pos"]
         self.states = self._states(obs)
-        self.seen = self.states[:, :, 0].copy()     # knot positions the relaxation is relative to
-        self.dv = np.zeros_like(self.seen)
         self.lag = np.zeros(n)
         self.detour = np.zeros(self._things(obs)[0].shape)
         self.gain = np.ones(n)           # true specific thrust / commanded specific thrust
@@ -85,6 +91,10 @@ class RacePolicy:
         self.last_v = None
         self.wait = self.p["hold"].copy()
         self.ticks, self.flying = 0, np.zeros(n, bool)
+        self.base, self.into = self.knots.copy(), np.zeros(n)   # tuned plan; reference time into this leg
+        self.known, self.todo = None, np.zeros(n, int)          # last track seen; search steps still to do
+        self.ticks_r = 0
+        self.sd = np.zeros((n, AHEAD + 1, 9), np.float32)
 
     def _states(self, obs):
         st = knot_states(self.knots, obs["gates_pos"], obs["gates_quat"],
@@ -97,18 +107,10 @@ class RacePolicy:
 
     def act(self, obs):
         w, K = np.arange(self.n), self.knots.shape[1]
+        if "refine" in self.features:
+            self._refine(obs)
         if "replan" in self.features:
             new = self._states(obs)
-            if "relax" in self.features:
-                jump = new[w, self.k, 0] - self.seen[w, self.k]
-                # Least-effort correction: full side acceleration at once, free crossing velocity.
-                # Added to the plan it is the cubic 1.5 s^2 - 0.5 s^3, which the quintic reproduces.
-                late = np.maximum(self.left, 0.1)[:, None]
-                full = self.p["relax"][:, None] * (np.abs(jump).max(-1, keepdims=True) > 1e-4)
-                self.dv[w, self.k] += full * 1.5 * jump / late
-                self.ref[:, 2] += full * 3 * jump / late**2
-                self.seen = new[:, :, 0].copy()
-                new[:, :, 1] += self.dv
             open_ = np.arange(K + 1)[None] > self.k[:, None]
             open_[w, self.k] = self.left > self.p["freeze"]
             self.states = np.where(open_[..., None, None], new, self.states)
@@ -149,10 +151,58 @@ class RacePolicy:
             self.flying |= self.wait <= 0
         self.ref = at(go)
         self.left = self.left - go
+        self.into = self.into + go
         over = self.left <= 1e-9
         self.k = np.where(over, nxt, k)
         self.left = np.where(over, self.left + dts[w, nxt], self.left)
+        self.into = np.where(over, 0, self.into)
         return self._track(now, pre, pre_z, obs)
+
+    def _refine(self, obs):
+        """Spend a few search steps on the next knots after every surprise (see refine.py)."""
+        n, K = self.n, self.knots.shape[1]
+        track = np.concatenate([obs["gates_pos"].reshape(n, -1), obs["gates_quat"].reshape(n, -1),
+                                obs["obstacles_pos"].reshape(n, -1)], 1)
+        new = np.ones(n, bool) if self.known is None else np.abs(track - self.known).max(1) > 1e-3
+        self.known = track
+        self.todo = np.where(new, SEARCH_STEPS, self.todo)
+        self.sd[new] = 0.6
+        self.ticks_r = self.ticks_r + 1
+        busy = np.flatnonzero((self.todo > 0) & (self.k < K))
+        if not len(busy):
+            return
+        self.todo[busy] -= 1
+        m = 1 << int(np.ceil(np.log2(len(busy))))   # few distinct batch sizes, so little is recompiled
+        b = np.concatenate([busy, np.full(m - len(busy), busy[0])])
+        at = self.k[b, None] + np.arange(AHEAD + 1)
+        use, i = at < K, np.minimum(at, K - 1)
+        row = b[:, None]
+        knots, prior = self.knots[row, i], self.base[row, i]
+        knots[:, 0, 0] = self.left[b]
+        prior[:, 0, 0] = np.maximum(prior[:, 0, 0] - self.into[b], 0.06)
+        free = use & (np.arange(AHEAD + 1) < AHEAD)
+        free[:, 0] &= self.left[b] > self.p["freeze"][b]
+        gate = obs["gate_sequence"][row, i].astype(int)
+        rots, quat = rotmat(obs["gates_quat"][b]), obs["gates_quat"][row, gate]
+        world = {"at": obs["gates_pos"][row, gate], "tilt": rotmat(quat), "yaw": gate_yaw_frames(quat),
+                 "dir": obs["gate_sequence_direction"][row, i], "ref": self.ref[b], "prior": prior,
+                 "gates": obs["gates_pos"][b], "rots": rots, "poles": obs["obstacles_pos"][b],
+                 "unseen": ~obs["gates_visited"][row, gate].astype(bool), "use": use, "free": free[..., None], "sd": self.sd[b],
+                 "first": np.broadcast_to(np.arange(AHEAD + 1) == 0, use.shape),
+                 "lim": {"pole": self.p["r_pole"][b], "gate": self.p["r_gate"][b],
+                         "fmax": self.p["r_fmax"][b] * self.gain[b], "rate": self.p["r_rate"][b],
+                         "time": self.p["r_time"][b], "reg": self.p["r_reg"][b],
+                         "look": self.p["r_look"][b]}}
+        world = {k: v if k == "lim" else v.astype(np.float32) for k, v in world.items()}
+        world["lim"] = {k: v.astype(np.float32) for k, v in world["lim"].items()}
+        best, sd, _ = refine(knots.astype(np.float32), world | {"first": world["first"] > 0}, self.ticks_r)
+        best, q = np.asarray(best, float), len(busy)
+        self.sd[busy] = np.asarray(sd)[:q]
+        for j in range(AHEAD):
+            w = busy[free[:q, j]]
+            self.knots[w, self.k[w] + j] = best[:q][free[:q, j], j]
+        w = busy[free[:q, 0]]
+        self.left[w] = self.knots[w, self.k[w], 0]
 
     def _things(self, obs):
         """Upright things to keep clear of: (xy, extra radius, lowest z, highest z) per world."""

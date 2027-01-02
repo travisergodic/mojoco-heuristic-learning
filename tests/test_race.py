@@ -18,6 +18,7 @@ def observation(n=1):
            "gates_pos": [[0.5, 0.25, 0.7], [1.05, 0.75, 1.2], [-1, -0.25, 0.7], [0, -0.75, 1.2]],
            "gates_quat": NOMINAL_Q, "gate_sequence": [0, 1, 2, 3, 1],
            "gate_sequence_direction": [1, 1, 1, 1, 1],
+           "gates_visited": [False] * 4,
            "obstacles_pos": [[0, 0.75, 1.55], [1, 0.25, 1.55], [-1.5, -0.25, 1.55], [-0.5, -0.75, 1.55]]}
     return {k: np.repeat(np.asarray(v)[None], n, 0) for k, v in one.items()}
 
@@ -33,7 +34,7 @@ def test_quintic_meets_both_ends():
 
 def test_knots_move_with_their_gate():
     o = observation()
-    k = np.array(load("race3")["knots"])[None]
+    k = np.array(load("race6")["knots"])[None]
     args = lambda o: (o["gates_pos"], o["gates_quat"], o["gate_sequence"], o["gate_sequence_direction"])
     before = knot_states(k, *args(o))
     o["gates_pos"][0, 1] += [0.1, -0.05, 0.08]
@@ -52,7 +53,7 @@ def test_point_mass_model_sees_collisions():
 
 
 def test_worlds_do_not_influence_each_other():
-    plan, o = load("race3"), observation(2)
+    plan, o = load("race6"), observation(2)
     o["pos"][1] += [0.05, 0.02, 0]
     both = RacePolicy(plan["knots"], plan["params"], 2)
     alone = RacePolicy(plan["knots"], plan["params"], 1)
@@ -60,6 +61,25 @@ def test_worlds_do_not_influence_each_other():
     both.reset(o), alone.reset(pick)
     for _ in range(40):
         assert np.allclose(both.act(o)[1], alone.act(pick)[0])
+
+
+def test_replanning_reacts_to_a_moved_pole():
+    """A pole in the way: the next knots change, and the new path is cheaper than the tuned one."""
+    plan, o = load("safe4"), observation()
+    o["pos"] = o["pos"].astype(float)
+    pol = RacePolicy(plan["knots"], plan["params"], 1, plan["features"])
+    pol.reset(o)
+    for _ in range(8):
+        pol.act(o)
+    track, before = track_from_obs(o), pol.knots.copy()
+    path = (track["start"][:2] + track["gates_pos"][0, :2]) / 2
+    o["obstacles_pos"][0, 0, :2] = track["obstacles_pos"][0, :2] = path
+    for _ in range(8):
+        pol.act(o)
+    assert np.abs(pol.knots - before).max() > 0.02
+    after = pol.knots.copy()
+    after[:, 0, 0] = before[:, 0, 0]
+    assert cost(after, track, parts=True)["poles"][0] < cost(before, track, parts=True)["poles"][0]
 
 
 def test_saved_plans_are_inside_the_search_box():
@@ -83,7 +103,7 @@ def test_scenarios_hide_the_real_gate_until_seen():
 
 def test_adopted_plan_still_races():
     """Regression: dev seeds only, loose bounds."""
-    plan, seeds = load("race3"), list(range(16))
+    plan, seeds = load("race6"), list(range(16))
     b = rollout(RacePolicy(plan["knots"], plan["params"], 16, plan["features"]), 2, seeds, 7, 400)
-    assert b.finished.mean() >= 0.6
-    assert np.nanmean(b.time) < 5.0
+    assert b.finished.mean() >= 0.7
+    assert np.nanmean(b.time) < 4.6
