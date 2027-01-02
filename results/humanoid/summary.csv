@@ -53,3 +53,4 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 51,2027-01-02T11:12:34+00:00,search,scalar,runner@u2,dev,20,7237.17,2374.27,2970.13,9432.29,10,3.636,6428969,2481351862,adopted,"speed phase: short mid-run segments, no disturbance"
 52,2027-01-02T11:39:35+00:00,search,scalar,runner@fast,dev,20,6563.04,2864.43,1941.66,9856.54,13,3.782,55807063,2537158925,adopted,speed phase: short mid-run segments
 53,2027-01-02T12:05:45+00:00,search,scalar,runner@firm,dev,20,8481.78,2151.87,2449.27,9751.15,6,4.047,48876574,2586035499,adopted,"firm up at 5 m/s: no reward above it, light shoves"
+54,2027-01-02T12:37:19+00:00,search,scalar,runner@solid,dev,20,9093.05,45.52,8956.41,9137.09,0,3.775,47994363,2634029862,adopted,margin: random worlds and shoves at 5 m/s
