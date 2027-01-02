@@ -236,3 +236,13 @@ def test_warm_up_practises_the_moments_before_a_fall():
     good, bad = load_config("runner@1"), load_config("runner@1") | {"freq": 0.5}
     mid, _, memory, fell = warm_up(Runner([good, bad]), start_states([0, 0]), BatchSim(1), [600, 600])
     assert fell.tolist() == [False, True] and memory["age"][0] == 600 and memory["age"][1] < 600
+
+
+def test_long_steps_cost_score_only_when_limited():
+    st, run = start_states([0]), load_config("phased@pf5")
+    from hl_humanoid.policies import Phased
+
+    go = lambda limit: simulate(Phased([run]), st, BatchSim(1), 400, step_max=limit)
+    free, loose, tight = go(0.0), go(5.0), go(0.8)
+    assert free[0] == loose[0] and (free[1:] == tight[1:] or np.allclose(free[2], tight[2]))
+    assert tight[0] < free[0] - 100

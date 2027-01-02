@@ -198,10 +198,12 @@ def warm_up(policy, states, sim, times, every: int = 30, before_fall: int = 150)
 
 def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kicks: dict | None = None,
              assist: tuple[float, float] = (0.0, 0.0), worlds: list | None = None,
-             look: float = 0.0, warm: tuple | None = None):
+             look: float = 0.0, warm: tuple | None = None, step_max: float = 0.0):
     """Run one episode per row; policy row i controls state row i. Returns (score, steps, distance).
 
     look > 0 subtracts that much posture cost from the score (training only).
+    step_max > 0 makes every step longer than that many metres cost score (training only): quick feet,
+    not long strides. It is measured between touchdowns, so no clock parameter can get around it.
     warm = (touch, memory) lets the policy take over in mid-run; distance then counts from there.
     worlds optionally gives every row its own model.
     kicks maps a step number to an (n, 2) array of shoves applied just before that step."""
@@ -218,6 +220,7 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if hasattr(policy, "blend"):
             policy.blend()
         heading = policy.avg[:, 4].copy()
+    last_x, last_t = np.full(n, np.nan), np.zeros(n, int)  # where and when a foot last touched down
     for t in range(1, horizon + 1):
         if kicks and t in kicks:
             push(state, kicks[t][idx])
@@ -225,9 +228,16 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         pull = harness(state, *assist) if assist[0] else None
         if pull is not None:
             score[idx] -= 0.02 * np.maximum(0.0, pull[:, 0])  # being towed is not running
+        before = touch > 0
         state, touch, com1 = sim.step(state, action, pull,
                                      [worlds[i] for i in idx] if worlds else None)
         score[idx] += reward(com, com1, action, touch)
+        if step_max:
+            hit = ((touch > 0) & ~before).any(1) & (t - last_t[idx] > 6)  # ignore a foot chattering on the ground
+            rows = idx[hit]
+            long = state[hit, 1] - last_x[rows] - step_max
+            score[rows] -= 150 * np.maximum(0.0, np.nan_to_num(long))
+            last_x[rows], last_t[rows] = state[hit, 1], t
         if look:
             w, x, y, z = state[:, 4:8].T
             yaw = np.arctan2(2 * (w * z + x * y), 1 - 2 * (y * y + z * z))

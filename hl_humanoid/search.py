@@ -100,7 +100,7 @@ def robust(scores) -> float:
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
            forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0, clean=0, pin=(), look=0.0, rolling=None,
-           sep=False, patience=0.0, checkpoint=None, drift=()):
+           sep=False, patience=0.0, checkpoint=None, drift=(), step_max=0.0, step_goal=0.0):
     cls = POLICIES[name.split("@")[0]]
     init = init | dict(pin)
     keys = [k for k in cls.SPACE if k not in dict(pin) and not (only_new and k in cls.__base__.SPACE)]
@@ -118,6 +118,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
     trend, best_trend = None, -np.inf  # smoothed median score, for the plateau test
     while time.time() - t0 < 60 * minutes:
         xs = es.ask()
+        if step_goal and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):
+            step_max = max(step_goal, step_max - 0.01)
         if drift and g % 5 == 4 and ready(steps, dist, vals, horizon, floor):  # last generation coped: move on
             for k, by in drift:
                 frozen[k] = round(frozen[k] + by, 5)
@@ -136,7 +138,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
                                 every=min(150, horizon // 2)) if kick or noise else (base, {})
         score, steps, dist = simulate(policy, np.tile(start, (pop, 1)), sim, horizon,
                                       {t: np.tile(k, (pop, 1)) for t, k in kicks.items()}, (gain, speed),
-                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None, look, warm)
+                                      calm_worlds(rng, seeds_per, hard * world, physics, clean) * pop if world else None, look, warm, step_max)
         fw = np.tile(np.where(np.arange(seeds_per) < clean, forward, 1.0), pop) if clean else forward
         score += shaped(steps, dist, fw, speed)
         vals = np.array([robust(s) for s in score.reshape(pop, -1)])
@@ -156,6 +158,8 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
             print(f"g{g} a={gain:.3f} calm={calm:.2f} hard={hard:.2f} {time.time() - t0:.0f}s {sim.env_steps / 1e6:.2f}M best={vals[b]:.0f} med={np.median(vals):.0f} "
                   f"len={steps.mean():.0f} v={np.sum(dist) / steps.sum() / 0.015:.2f} sig={es.sigma:.2f}"
                   + (f" meanfall={mean_falls / min(20, g + 1):.0%}" if rolling else ""), flush=True)
+            if step_max:
+                print(f"    step limit {step_max:.2f} m", flush=True)
             if drift:
                 print("   ", {k: frozen[k] for k, _ in drift}, flush=True)
             mean_falls = 0.0
@@ -225,6 +229,8 @@ def main():
                     "run somewhere in this range of steps, so a short --horizon is enough")
     ap.add_argument("--drift", nargs="*", default=[], metavar="NAME=STEP", help="push a pinned parameter by STEP every few "
                     "generations, as long as most segments survive and stay above --floor")
+    ap.add_argument("--step", type=float, nargs=2, default=(0.0, 0.0), metavar=("FROM", "TO"), help="longest step in metres "
+                    "before it costs score, tightened by 1 cm every few generations under the same conditions as --drift")
     ap.add_argument("--sep", action="store_true", help="diagonal covariance, for many parameters")
     ap.add_argument("--patience", type=float, default=0.0, help="stop after this many minutes without progress")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
@@ -237,7 +243,7 @@ def main():
                                a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor, a.clean,
                                      [(k, float(v)) for k, v in (p.split("=") for p in a.pin)], a.look, a.rolling, a.sep, a.patience,
                                      CONFIG_DIR / f"{a.save or a.policy}.part.json",
-                                     [(k, float(v)) for k, v in (d.split("=") for d in a.drift)])
+                                     [(k, float(v)) for k, v in (d.split("=") for d in a.drift)], *a.step)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
