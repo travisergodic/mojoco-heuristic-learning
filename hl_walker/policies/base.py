@@ -51,3 +51,11 @@ def foot_heights(z: float, pitch: float, thigh: float, knee: float, ankle: float
     ankle_z = z - 0.2 * math.cos(pitch) - 0.45 * math.cos(a) - 0.5 * math.cos(b)
     toe_z = ankle_z + 0.2 * math.sin(c)
     return ankle_z - 0.06, toe_z - 0.06
+
+
+def foot_x(pitch: float, thigh: float, knee: float, ankle: float):
+    """(heel, toe) forward position relative to the torso centre."""
+    a = thigh - pitch
+    b = a + knee
+    heel = -0.2 * math.sin(pitch) + 0.45 * math.sin(a) + 0.5 * math.sin(b)
+    return heel, heel + 0.2 * math.cos(b + ankle)

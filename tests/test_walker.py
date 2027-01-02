@@ -5,11 +5,11 @@ import numpy as np
 import pytest
 
 from hl_walker import ledger
-from hl_walker.envs import SPLITS, make_env, make_fast_env, rollout
+from hl_walker.envs import SPLITS, Episode, make_env, make_fast_env, rollout
 from hl_walker.policies import POLICIES, make_policy
-from hl_walker.policies.base import foot_heights
+from hl_walker.policies.base import foot_heights, foot_x
 from hl_walker.policies.registry import CONFIG_DIR, load_config
-from hl_walker.search import CMAES
+from hl_walker.search import CMAES, WALK_SPEED, objective
 
 
 def test_splits_are_disjoint():
@@ -29,6 +29,9 @@ def test_foot_heights_match_simulator():
         half = d.geom_xmat[g].reshape(3, 3)[2, 2] * m.geom_size[g, 1]
         ends = sorted([d.geom_xpos[g][2] + half, d.geom_xpos[g][2] - half])
         assert np.allclose(np.array(ends) - 0.06, sorted(foot_heights(1.5, *q)), atol=1e-9)
+        half_x = d.geom_xmat[g].reshape(3, 3)[0, 2] * m.geom_size[g, 1]
+        ends = sorted([d.geom_xpos[g][0] + half_x, d.geom_xpos[g][0] - half_x])
+        assert np.allclose(ends, sorted(foot_x(*q)), atol=1e-9)
 
 
 @pytest.mark.parametrize("name", sorted(POLICIES))
@@ -77,6 +80,13 @@ def test_ledger_rejects_tuning_on_holdout_and_accumulates(tmp_path):
     with pytest.raises(ValueError):
         ledger.append(e | {"split": "holdout"}, path)
     assert len(ledger.read(path)) == 2
+
+
+def test_walk_goal_prefers_steps_over_shuffling():
+    good = dict(seed=0, score=0, steps=1000, distance=WALK_SPEED * 8, fell=False, effort=0.3)
+    shuffle = Episode(**good, step_length=0.04, slip=1.0)
+    stride = Episode(**good, step_length=0.5, slip=0.1)
+    assert objective([stride], "walk") > objective([shuffle], "walk") + 3
 
 
 def test_cmaes_optimizes_a_bent_bowl():

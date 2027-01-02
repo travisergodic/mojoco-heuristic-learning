@@ -26,14 +26,17 @@ from .evaluate import _init, run_one, stats
 from .policies import POLICIES
 from .policies.registry import CONFIG_DIR, load_config
 
-WALK_SPEED = 1.3
+WALK_SPEED = 1.3  # m/s
+STEP_LENGTH = 0.6  # m, a person's step at that speed
 
 
 def objective(eps, goal: str, horizon: int = MAX_STEPS) -> float:
     if goal == "walk":
-        # survive, hold walking speed, keep a foot down, alternate feet, do not shake
+        # survive at walking speed, with real steps: reach past the other foot, plant without
+        # sliding, always keep a foot down, alternate feet, stay upright, do not shake
         vals = [e.steps / horizon * (1 + 4 * math.exp(-((e.speed - WALK_SPEED) / 0.5) ** 2)
-                                     - 3 * e.flight - 3 * e.repeats - 2 * e.effort) for e in eps]
+                                     + 4 * min(max(e.step_length / STEP_LENGTH, 0), 1) - 2 * e.slip
+                                     - 3 * e.flight - 3 * e.repeats - 2 * e.effort - 2 * e.lean) for e in eps]
     else:
         vals = [e.score for e in eps]
     return float(np.mean(vals) - 0.2 * np.std(vals))
@@ -130,6 +133,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("policy")
     ap.add_argument("--init", help="config to start from, or 'defaults' (default: the policy's own)")
+    ap.add_argument("--set", nargs="*", default=[], metavar="NAME=VALUE", help="override starting parameters")
     ap.add_argument("--save", help="config name to write if it beats the current one")
     ap.add_argument("--gens", type=int, default=100)
     ap.add_argument("--pop", type=int, default=32)
@@ -147,6 +151,7 @@ def main():
     init = {} if a.init == "defaults" else {
         k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     t = time.time()
+    init |= dict((k, float(v)) for k, v in (kv.split("=") for kv in a.set))
     params, value, eps, steps, episodes, curve = search(
         a.policy, init, a.gens, a.pop, a.seeds_per, a.goal, a.sigma, a.rng, a.horizon, a.workers)
 
