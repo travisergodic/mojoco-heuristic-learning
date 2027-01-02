@@ -98,7 +98,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         tops.append((vals[b], cands[b]))
         curve.append([sim.env_steps, round(float(vals[b]), 1)])
         # the harness fades only while the better half of the generation still survives
-        if gain and np.median(steps) > 0.8 * horizon:
+        if gain and np.median(steps) > 0.8 * horizon and ready(steps, dist, vals, 0, floor):
             gain = gain * 0.93 if gain > 0.01 else 0.0
             tops.clear()  # older scores were easier to get
         elif not gain and hard < 1 and ready(steps, dist, vals, horizon, floor, clean):
@@ -153,7 +153,7 @@ def main():
     ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
     ap.add_argument("--only-new", action="store_true", help="tune only what this class adds to its parent")
     ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
-    ap.add_argument("--floor", type=float, default=0.0, help="difficulty only rises while average speed exceeds this")
+    ap.add_argument("--floor", type=float, default=0.0, help="the harness only fades and difficulty only rises while average speed exceeds this")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--clean", type=int, default=0, help="this many seeds per generation run undisturbed; only they earn "
                     "the speed bonus, the disturbed ones just have to survive")

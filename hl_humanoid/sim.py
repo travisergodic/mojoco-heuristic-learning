@@ -178,7 +178,10 @@ def simulate(policy, states: np.ndarray, sim: BatchSim, horizon: int = 1000, kic
         if kicks and t in kicks:
             push(state, kicks[t][idx])
         action = policy.act(state[:, 1:1 + NQ], state[:, 1 + NQ:], touch)
-        state, touch, com1 = sim.step(state, action, harness(state, *assist) if assist[0] else None,
+        pull = harness(state, *assist) if assist[0] else None
+        if pull is not None:
+            score[idx] -= 0.02 * np.maximum(0.0, pull[:, 0])  # being towed is not running
+        state, touch, com1 = sim.step(state, action, pull,
                                      [worlds[i] for i in idx] if worlds else None)
         score[idx] += reward(com, com1, action, touch)
         if look:
