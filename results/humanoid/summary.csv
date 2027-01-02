@@ -31,3 +31,5 @@ trial,timestamp,kind,change,policy,split,episodes,mean,std,min,max,falls,speed,e
 29,2027-01-02T02:06:16+00:00,search,scalar,stride@final3,dev,20,8275.88,17.02,8232.08,8306.03,0,3.097,138597628,1144496668,adopted,"consolidate: no reward above 3.25 m/s, wider worlds, longer episodes"
 30,2027-01-02T02:08:32+00:00,eval,recheck,stride@final3,holdout,50,8276.1,16.47,8229.75,8306.41,0,3.099,50000,1144546668,,final 3 m/s policy
 31,2027-01-02T02:08:43+00:00,eval,recheck,stride@final3,final,100,8277.89,17.27,8234.61,8315.72,0,3.097,100000,1144646668,,final 3 m/s policy
+32,2027-01-02T02:51:37+00:00,search,structural,sprint@v5,dev,20,1307.89,1179.6,468.02,5510.43,20,2.684,36991848,1181638516,adopted,same as stride@v5 plus third harmonic
+33,2027-01-02T02:51:49+00:00,search,scalar,stride@v5,dev,20,2895.99,578.63,1708.36,4307.81,20,3.718,36702820,1218341336,adopted,harness pulls final3 to 5.2 m/s

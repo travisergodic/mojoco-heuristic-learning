@@ -42,12 +42,19 @@ def shaped(steps, dist, forward, speed):
     return 1.25 * steps * (forward * (np.minimum(v, speed) if speed else v) - v)
 
 
+def ready(steps, dist, vals, horizon, floor) -> bool:
+    """Make it harder only once the better half both survives and still runs faster than `floor`."""
+    best = np.argsort(-vals)[: len(vals) // 2]
+    steps, dist = steps.reshape(len(vals), -1)[best], dist.reshape(len(vals), -1)[best]
+    return steps.mean() > 0.85 * horizon and dist.sum() / steps.sum() / DT > floor
+
+
 def robust(scores) -> float:
     return float(np.mean(scores) - 0.2 * np.std(scores))
 
 
 def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physics, threads=4,
-           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False):
+           forward=1.0, kick=0.0, noise=0.0, assist=0.0, speed=0.0, world=0.0, start_hard=1.0, only_new=False, floor=0.0):
     cls = POLICIES[name.split("@")[0]]
     keys = [k for k in cls.SPACE if not (only_new and k in cls.__base__.SPACE)]
     frozen = {k: v for k, v in init.items() if k not in keys}
@@ -78,7 +85,7 @@ def search(name, init, minutes, pop, seeds_per, sigma, rng_seed, horizon, physic
         if gain and np.median(steps) > 0.8 * horizon:
             gain = gain * 0.93 if gain > 0.01 else 0.0
             tops.clear()  # older scores were easier to get
-        elif not gain and hard < 1 and np.sort(steps.reshape(pop, -1).mean(1))[-pop // 2:].mean() > 0.85 * horizon:
+        elif not gain and hard < 1 and ready(steps, dist, vals, horizon, floor):
             hard = min(1.0, hard + 0.02)
             tops.clear()
         if g % 20 == 0:
@@ -123,6 +130,7 @@ def main():
     ap.add_argument("--world", type=float, default=0.0, help="size of random friction/mass/motor/slope changes")
     ap.add_argument("--only-new", action="store_true", help="tune only what this class adds to its parent")
     ap.add_argument("--hard", type=float, default=1.0, help="initial difficulty; rises to 1 as the gait survives")
+    ap.add_argument("--floor", type=float, default=0.0, help="difficulty only rises while average speed exceeds this")
     ap.add_argument("--speed", type=float, default=0.0, help="target speed for the harness and the speed bonus")
     ap.add_argument("--save", help="store as this variant, e.g. harmonic@fast")
     ap.add_argument("--change", default="scalar")
@@ -131,7 +139,7 @@ def main():
     space = POLICIES[a.policy.split("@")[0]].SPACE
     init = {} if a.init == "defaults" else {k: v for k, v in load_config(a.init or a.policy).items() if k in space}
     top, steps, curve, hard = search(a.policy, init, a.minutes, a.pop, a.seeds_per, a.sigma, a.rng,
-                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new)
+                               a.horizon, a.physics, a.threads, a.forward, a.kick, a.noise, a.assist, a.speed, a.world, a.hard, a.only_new, a.floor)
     if a.kick or a.world:
         top = top[:1]  # ranked under disturbance; the undisturbed score must not overrule that
     runs = [(c, evaluate(a.policy, "dev", c)) for c in top]
