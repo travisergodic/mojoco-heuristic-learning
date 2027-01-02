@@ -23,11 +23,11 @@ def read(path: Path = LEDGER) -> list[dict]:
     return [json.loads(line) for line in path.read_text().splitlines()] if path.exists() else []
 
 
-def append(entry: dict, path: Path = LEDGER) -> dict:
+def append(entry: dict, path: Path = LEDGER, search_splits=("dev",)) -> dict:
     if entry["kind"] not in KINDS or entry["change"] not in CHANGES:
         raise ValueError(f"bad kind/change: {entry['kind']}/{entry['change']}")
-    if entry["kind"] == "search" and entry["split"] != "dev":
-        raise ValueError("search may only use dev seeds")
+    if entry["kind"] == "search" and entry["split"] not in search_splits:
+        raise ValueError(f"search may only use {search_splits} seeds")
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a") as f:
         fcntl.flock(f, fcntl.LOCK_EX)  # searches may finish at the same time
@@ -47,8 +47,8 @@ def _stamp(entry: dict, old: list[dict]) -> dict:
     }
 
 
-def write_summary(path: Path = LEDGER, out: Path = SUMMARY) -> None:
+def write_summary(path: Path = LEDGER, out: Path = SUMMARY, columns: list[str] = COLUMNS) -> None:
     with out.open("w", newline="") as f:
-        w = csv.DictWriter(f, COLUMNS, extrasaction="ignore", lineterminator="\n")
+        w = csv.DictWriter(f, columns, extrasaction="ignore", lineterminator="\n")
         w.writeheader()
         w.writerows(read(path))

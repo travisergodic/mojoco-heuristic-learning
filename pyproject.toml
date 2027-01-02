@@ -5,15 +5,18 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "mojoco-heuristic-learning"
 version = "0.1.0"
-description = "Heuristic Learning (no neural network, no gradients) for MuJoCo walking"
+description = "Heuristic Learning (no neural network, no gradients) for MuJoCo walking and drone racing"
 requires-python = ">=3.10"
 dependencies = ["gymnasium[mujoco]>=1.1", "numpy>=2", "matplotlib", "imageio-ffmpeg"]
 
 [project.optional-dependencies]
 test = ["pytest"]
+# use a separate environment: it pins an older MuJoCo than the walker may use
+race = ["lsy_drone_racing @ git+https://github.com/learnsyslab/lsy_drone_racing@b68b703"]
 
 [tool.setuptools.packages.find]
-include = ["hl_walker*"]
+include = ["hl_walker*", "hl_race*"]
 
 [tool.setuptools.package-data]
 "hl_walker.policies" = ["configs/*.json"]
+hl_race = ["levels/*", "plans/*.json"]

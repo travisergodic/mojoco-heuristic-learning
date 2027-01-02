@@ -1,0 +1,60 @@
+trial,timestamp,kind,change,policy,level,split,episodes,success,time_mean,time_std,time_min,time_max,gates_mean,env_steps,cumulative_env_steps,verdict,note
+0,2027-01-02T00:11:13+00:00,search,structural,s1,2,dev,256,0.4961,4.7643,0.0734,4.66,4.98,2.891,6764501,6764501,,"first in-simulator tuning, start A"
+1,2027-01-02T00:25:15+00:00,search,structural,s2_yaw,2,dev,256,0.6289,4.7359,0.0735,4.6,4.96,3.648,8795284,15559785,,square up to gates 1/2 (yaw ramp + rate feed-forward)
+2,2027-01-02T00:36:09+00:00,search,scalar,s2_plain,2,dev,256,0.6484,4.9566,0.1031,4.78,5.24,3.613,8971274,24531059,,"control for s2_yaw: same start, budget and seeds, no yaw"
+3,2027-01-02T01:02:38+00:00,search,structural,s3,2,dev,256,0.8789,5.1663,0.0548,5.08,5.44,4.656,19643448,44174507,,plan leaves time to look at unseen gates; least-effort correction; tilt limit; softer lift-off
+4,2027-01-02T01:20:44+00:00,search,scalar,s4,2,dev,256,0.7461,4.6545,0.0648,4.54,4.9,4.309,19724935,63899442,,weight race time 4x
+5,2027-01-02T01:41:46+00:00,search,structural,s5,2,dev,256,0.8008,4.4792,0.1093,4.32,5.0,4.445,20106888,84006330,,"restart from a faster plan with s4 gains; yaw removed, pace by thrust-per-mass"
+6,2027-01-02T02:00:58+00:00,search,scalar,race,2,dev,256,0.8008,4.4792,0.1094,4.32,5.0,4.445,16755204,100761534,start kept,speed variant: a second counts 8x
+7,2027-01-02T02:15:33+00:00,search,scalar,safe,2,dev,256,0.8398,4.6127,0.1322,4.4,5.02,4.57,15353710,116115244,,reliable variant
+8,2027-01-02T02:32:19+00:00,search,structural,race2,2,dev,256,0.8125,4.4489,0.1697,4.18,4.88,4.484,10023750,126138994,,"+frames (detour around gate posts) +scale (heavy drone: slower clock scales v,a); retuned from s5"
+9,2027-01-02T02:44:51+00:00,search,structural,safe2,2,dev,256,0.8867,4.6553,0.1972,4.36,5.08,4.723,11341777,137480771,,"same two mechanisms, retuned from safe"
+10,2027-01-02T02:46:40+00:00,eval,recheck,race2,2,holdout,200,0.69,4.4759,0.175,4.18,4.92,4.07,38764,137519535,,"final pick, first use of holdout"
+11,2027-01-02T02:46:57+00:00,eval,recheck,safe2,2,holdout,200,0.79,4.6732,0.1992,4.36,5.14,4.425,42886,137562421,,"final pick, first use of holdout"
+12,2027-01-02T02:47:23+00:00,eval,recheck,race2,0,dev,64,1.0,4.3984,0.0108,4.38,4.44,5.0,14075,137576496,,
+13,2027-01-02T02:47:38+00:00,eval,recheck,safe2,0,dev,64,1.0,4.61,0.0154,4.58,4.64,5.0,14752,137591248,,
+14,2027-01-02T02:48:01+00:00,eval,recheck,race2,1,dev,64,1.0,4.3731,0.1468,4.16,4.7,5.0,13994,137605242,,
+15,2027-01-02T02:48:16+00:00,eval,recheck,safe2,1,dev,64,1.0,4.5919,0.1781,4.36,4.96,5.0,14694,137619936,,
+16,2027-01-02T02:48:30+00:00,eval,recheck,race2,2,official-5000,20,0.0,,,,,,0,137619936,,upstream scripts/sim.py; env steps not counted
+17,2027-01-02T02:51:00+00:00,eval,recheck,race2,2,official-5000,100,0.7,4.4966,0.1782,4.16,4.88,,0,137619936,,upstream scripts/sim.py; env steps not counted. the 0/20 row before this one was a wrapper bug: step_callback returned True
+18,2027-01-02T03:12:17+00:00,search,scalar,race3,2,train,512,0.7637,4.4783,0.1638,4.22,5.16,4.365,15570368,153190304,,512 train seeds instead of 64 dev seeds: race2 fell from .81 to .69 on holdout
+19,2027-01-02T03:28:33+00:00,search,scalar,safe3,2,train,512,0.8184,4.7341,0.1892,4.44,5.3,4.578,17308829,170499133,,512 train seeds instead of 64 dev seeds: safe2 fell from .89 to .79 on holdout
+20,2027-01-02T03:29:46+00:00,eval,recheck,race3,2,audit,200,0.765,4.4848,0.1585,4.22,4.9,4.355,40749,170539882,,"final plans, only use of audit"
+21,2027-01-02T03:30:09+00:00,eval,recheck,safe3,2,audit,200,0.795,4.7384,0.1838,4.46,5.18,4.525,45461,170585343,,"final plans, only use of audit"
+22,2027-01-02T03:30:22+00:00,eval,recheck,race3,0,dev,64,1.0,4.4253,0.0142,4.4,4.46,5.0,14161,170599504,,
+23,2027-01-02T03:30:36+00:00,eval,recheck,race3,1,dev,64,1.0,4.4144,0.1376,4.22,4.72,5.0,14126,170613630,,
+24,2027-01-02T03:30:50+00:00,eval,recheck,safe3,0,dev,64,1.0,4.7159,0.0107,4.7,4.74,5.0,15091,170628721,,
+25,2027-01-02T03:31:04+00:00,eval,recheck,safe3,1,dev,64,1.0,4.6828,0.1685,4.46,5.02,5.0,14985,170643706,,
+26,2027-01-02T03:32:31+00:00,eval,recheck,race3,2,official-7000,100,0.77,4.5065,0.1699,4.24,4.94,,0,170643706,,upstream scripts/sim.py; env steps not counted. 
+27,2027-01-02T03:32:52+00:00,eval,recheck,safe3,2,official-7000,100,0.82,4.7161,0.1931,4.42,5.22,,0,170643706,,upstream scripts/sim.py; env steps not counted. 
+28,2027-01-02T03:40:45+00:00,eval,recheck,online(safe3),3,holdout,200,0.63,6.2975,0.7342,4.82,7.86,3.855,54668,170698374,,no tuning on level 3; pace 1.2 fixed beforehand
+29,2027-01-02T03:41:23+00:00,eval,recheck,race3-replan,2,train,512,0.1543,4.4347,0.1344,4.22,4.74,2.18,132639,170831013,,"ablation, no retuning"
+30,2027-01-02T03:41:41+00:00,eval,recheck,race3-relax,2,train,512,0.7461,4.5068,0.1745,4.22,5.02,4.357,105632,170936645,,"ablation, no retuning"
+31,2027-01-02T03:41:56+00:00,eval,recheck,race3-poles,2,train,512,0.4961,4.4835,0.1714,4.22,5.02,3.52,88936,171025581,,"ablation, no retuning"
+32,2027-01-02T03:42:16+00:00,eval,recheck,race3-frames,2,train,512,0.6875,4.4814,0.1679,4.22,5.04,4.104,99840,171125421,,"ablation, no retuning"
+33,2027-01-02T03:42:40+00:00,eval,recheck,race3-adapt,2,train,512,0.5137,4.3585,0.1084,4.18,4.74,3.436,92528,171217949,,"ablation, no retuning"
+34,2027-01-02T03:42:55+00:00,eval,recheck,race3-rates,2,train,512,0.0,,,,,0.305,32096,171250045,,"ablation, no retuning"
+35,2027-01-02T03:43:15+00:00,eval,recheck,race3-liftoff,2,train,512,0.7598,4.4642,0.1683,4.2,5.04,4.326,103563,171353608,,"ablation, no retuning"
+36,2027-01-02T03:43:32+00:00,eval,recheck,race3-clock,2,train,512,0.0352,4.0456,0.0112,4.02,4.06,0.805,37355,171390963,,"ablation, no retuning"
+37,2027-01-02T03:43:50+00:00,eval,recheck,race3-scale,2,train,512,0.6738,4.3977,0.1339,4.22,5.1,4.09,98953,171489916,,"ablation, no retuning"
+38,2027-01-02T04:19:04+00:00,search,structural,safe4,2,train,512,0.9688,4.5085,0.1797,4.16,5.02,4.916,6184967,177674883,,refine: in-flight re-planning of the next three knots after each surprise; reliability first
+39,2027-01-02T05:04:21+00:00,search,scalar,safe5,2,train,512,0.9336,4.3744,0.1767,3.96,4.84,4.822,10373836,188048719,,"longer, reliability first"
+40,2027-01-02T05:31:42+00:00,search,scalar,race5,2,train,512,0.9043,4.2271,0.1782,3.8,5.12,4.717,10009772,198058491,,"speed first, from safe5"
+41,2027-01-02T05:58:53+00:00,search,scalar,safe6,2,train,512,0.9668,4.5118,0.1812,4.1,5.0,4.918,10582784,208641275,start kept,"a crash now costs 10 s more than a finish, not 1 s"
+42,2027-01-02T06:35:41+00:00,search,structural,race6,2,train,512,0.916,4.228,0.199,3.74,4.74,4.771,10163156,218804431,,+r_look: keep reaction time for gates not seen yet (gate 4 deaths 46 -> 29 of 1024 before retuning)
+43,2027-01-02T07:04:10+00:00,search,structural,safe7,2,train,512,0.957,4.4461,0.1704,4.08,4.96,4.877,10364947,229169378,,"+r_look, a crash costs 10 s"
+44,2027-01-02T07:06:43+00:00,eval,recheck,race3,2,audit2,400,0.745,4.5053,0.1663,4.24,4.96,4.305,81117,229250495,,"final comparison on fresh seeds, only use of audit2"
+45,2027-01-02T07:07:12+00:00,eval,recheck,race6,2,audit2,400,0.8875,4.2577,0.1908,3.8,4.74,4.702,82276,229332771,,"final comparison on fresh seeds, only use of audit2"
+46,2027-01-02T07:07:40+00:00,eval,recheck,safe4,2,audit2,400,0.945,4.5279,0.1835,4.12,5.02,4.838,88499,229421270,,"final comparison on fresh seeds, only use of audit2"
+47,2027-01-02T07:07:53+00:00,eval,recheck,race6,0,dev,64,1.0,4.0834,0.0083,4.06,4.1,5.0,13067,229434337,,
+48,2027-01-02T07:08:06+00:00,eval,recheck,safe4,0,dev,64,1.0,4.3994,0.0137,4.38,4.44,5.0,14078,229448415,,
+49,2027-01-02T07:08:20+00:00,eval,recheck,race6,1,dev,64,1.0,4.0644,0.1127,3.9,4.3,5.0,13006,229461421,,
+50,2027-01-02T07:08:34+00:00,eval,recheck,safe4,1,dev,64,1.0,4.3812,0.1193,4.22,4.64,5.0,14020,229475441,,
+51,2027-01-02T07:10:16+00:00,eval,recheck,race6,2,official-7000,100,0.89,4.2634,0.2067,3.78,4.64,,0,229475441,,upstream scripts/sim.py; env steps not counted. 
+52,2027-01-02T07:10:23+00:00,eval,recheck,safe4,2,official-7000,100,0.93,4.5305,0.172,4.2,5.02,,0,229475441,,upstream scripts/sim.py; env steps not counted. 
+53,2027-01-02T07:10:50+00:00,eval,recheck,race6-refine,2,train,512,0.084,4.013,0.1313,3.82,4.4,1.195,45119,229520560,,"ablation, no retuning"
+54,2027-01-02T07:11:23+00:00,eval,recheck,race6-poles,2,train,512,0.877,4.2345,0.202,3.78,4.7,4.623,103206,229623766,,"ablation, no retuning"
+55,2027-01-02T07:11:56+00:00,eval,recheck,race6-frames,2,train,512,0.8926,4.2331,0.2018,3.8,4.7,4.693,104424,229728190,,"ablation, no retuning"
+56,2027-01-02T07:12:27+00:00,eval,recheck,race6-liftoff,2,train,512,0.8535,4.2092,0.2021,3.76,4.74,4.465,98505,229826695,,"ablation, no retuning"
+57,2027-01-02T07:12:59+00:00,eval,recheck,race6-scale,2,train,512,0.8711,4.1757,0.1751,3.76,4.98,4.643,102244,229928939,,"ablation, no retuning"
+58,2027-01-02T07:30:13+00:00,eval,recheck,online(safe4),3,holdout,200,0.775,6.0689,0.6944,4.56,7.46,4.2,54684,229983623,,with in-flight re-planning; still not tuned on level 3
